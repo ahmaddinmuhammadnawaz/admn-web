@@ -1,7 +1,6 @@
 import { createClient } from '@/utils/supabase/server'
 import Link from 'next/link'
-import { ArrowLeft, FileText } from 'lucide-react'
-import BackButton from '@/components/BackButton'
+import { ArrowLeft } from 'lucide-react'
 import DailyEntryClient from './DailyEntryClient'
 import TransferButton from './TransferButton'
 import DeleteDailyPageButton from './DeleteDailyPageButton'

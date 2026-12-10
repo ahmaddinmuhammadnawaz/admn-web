@@ -8,20 +8,15 @@ import { ConfirmModal } from './ConfirmModal'
 
 export default function DeleteFolderButton({ folderId }: { folderId: string }) {
   const [isOpen, setIsOpen] = useState(false)
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
   const router = useRouter()
 
   const handleDelete = () => {
-    setErrorMsg(null) // Clear previous errors
     
     startTransition(async () => {
       const result = await deleteFolder(folderId)
       
       if (result?.error) {
-        // Show graceful error (Wait, ConfirmModal needs to support showing errors!)
-        // For now, we will use an alert, or you can add an error prop to ConfirmModal later.
-        setErrorMsg(result.error)
         alert(`Error: ${result.error}`) 
         setIsOpen(false)
       } else {

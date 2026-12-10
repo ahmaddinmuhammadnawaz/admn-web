@@ -4,15 +4,32 @@ import { useState, useTransition } from 'react'
 import { transferDaybookToLedger } from '@/app/actions'
 import { Loader2, ArrowRightLeft } from 'lucide-react'
 import { ConfirmModal } from '@/components/ConfirmModal'
+import { AlertModal } from '@/components/AlertModal'
 
 export default function TransferButton({ pageId }: { pageId: string }) {
   const [isTransferring, startTransfer] = useTransition()
   const [showModal, setShowModal] = useState(false)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const handleConfirm = () => {
-    setShowModal(false)
     startTransfer(async () => {
-      await transferDaybookToLedger(pageId)
+      try {
+        const result = await transferDaybookToLedger(pageId)
+        setShowModal(false)
+        if (result?.error) {
+          setErrorMsg(result.error)
+        }
+      } catch (error) {
+        console.error('Unexpected transfer error:', error)
+        setShowModal(false)
+        setErrorMsg(
+          error instanceof Error &&
+          error.message &&
+          !error.message.includes('Server Components render')
+            ? error.message
+            : 'An unexpected error occurred while transferring entries.'
+        )
+      }
     })
   }
 
@@ -36,6 +53,13 @@ export default function TransferButton({ pageId }: { pageId: string }) {
         description="Are you sure? This will push all entries directly into their respective ledgers and permanently lock this page. This action cannot be undone."
         confirmText="Transfer Entries"
         isLoading={isTransferring}
+      />
+
+      <AlertModal
+        isOpen={Boolean(errorMsg)}
+        onClose={() => setErrorMsg(null)}
+        title="Transfer Failed"
+        message={errorMsg || ''}
       />
     </>
   )

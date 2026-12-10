@@ -1,7 +1,7 @@
 import { createClient } from '@/utils/supabase/server'
 import Link from 'next/link'
 import Image from 'next/image'
-import { ArrowLeft, Search, FileText, Receipt, Settings, ClipboardList } from 'lucide-react'
+import { ArrowLeft, FileText, Settings, ClipboardList } from 'lucide-react'
 import { LogoutButton } from '@/components/LogoutButton'
 import { signOut } from '@/app/actions'
 import CreateDailyFab from '@/components/CreateDailyFab'
@@ -16,7 +16,7 @@ export default async function DailyDashboard({ searchParams }: { searchParams: P
     .from('daily_pages')
     .select('*')
     .order('work_date', { ascending: false })
-    .limit(100)
+    .limit(q ? 2000 : 100)
 
 const filteredPages = pages?.filter(p => {
     if (!q) return true;

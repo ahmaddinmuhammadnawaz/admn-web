@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Search, X, MapPin, Phone, ChevronRight, Users, User, Folder } from 'lucide-react'
+import { Search, X, MapPin, Phone, ChevronRight, Users, User, Folder, ArrowUpDown } from 'lucide-react'
 
 interface DashboardClientProps {
   initialaccounts: any[]
@@ -14,11 +14,28 @@ interface DashboardClientProps {
     balanceLabel: string
   }
   isFolderView?: boolean // NEW: Tells the client it's rendering inside a folder
+  yearFilter?: ReactNode // the year picker card
 }
 
-export default function DashboardClient({ initialaccounts, folders = [], stats, isFolderView = false }: DashboardClientProps) {
+export default function DashboardClient({ initialaccounts, folders = [], stats, isFolderView = false, yearFilter }: DashboardClientProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('Active')
+  const [balanceFilter, setBalanceFilter] = useState<'all' | 'debit' | 'credit' | 'settled'>('all')
+  const [sortBy, setSortBy] = useState<'name' | 'debit_desc' | 'credit_desc'>('name')
+
+  const folderActiveAccounts = isFolderView
+    ? initialaccounts.filter((a) => a.status === 'Active')
+    : []
+  const folderAccountCount = folderActiveAccounts.length
+  const folderNetBalance = folderActiveAccounts.reduce(
+    (sum, a) => sum + (Number(a.balance) || 0),
+    0
+  )
+  const folderTotalDebit = folderActiveAccounts.reduce(
+    (sum, a) => sum + (Number(a.balance) > 0 ? Number(a.balance) : 0),
+    0
+  )
+  const pkrFormatter = new Intl.NumberFormat('en-PK')
 
   // Filter the accounts based on search query and tab status.
   // Applied in folder view too — folder view has no Active/Closed toggle so it
@@ -27,6 +44,13 @@ export default function DashboardClient({ initialaccounts, folders = [], stats, 
   const filteredaccounts = initialaccounts.filter((account) => {
     if (account.status !== statusFilter) return false
     
+    if (isFolderView) {
+      const bal = Number(account.balance) || 0
+      if (balanceFilter === 'debit' && bal <= 0) return false
+      if (balanceFilter === 'credit' && bal >= 0) return false
+      if (balanceFilter === 'settled' && bal !== 0) return false
+    }
+
     if (searchQuery === '') return true
 
     const query = searchQuery.toLowerCase()
@@ -40,7 +64,15 @@ export default function DashboardClient({ initialaccounts, folders = [], stats, 
   })
 
   const displayAccounts = isFolderView
-    ? filteredaccounts
+    ? [...filteredaccounts].sort((a, b) => {
+        if (sortBy === 'debit_desc') {
+          return (Number(b.balance) || 0) - (Number(a.balance) || 0)
+        }
+        if (sortBy === 'credit_desc') {
+          return (Number(a.balance) || 0) - (Number(b.balance) || 0)
+        }
+        return String(a.name).localeCompare(String(b.name))
+      })
     : statusFilter === 'Closed'
       ? filteredaccounts
       : searchQuery !== ''
@@ -58,7 +90,7 @@ export default function DashboardClient({ initialaccounts, folders = [], stats, 
     <>
       {/* Interactive Stats Row - ONLY SHOW IF NOT IN FOLDER VIEW */}
       {!isFolderView && stats && (
-        <div className="flex gap-3 mb-6">
+        <div className="flex flex-wrap gap-3 mb-6">
           <button 
             type="button"
             onClick={() => setStatusFilter('Active')}
@@ -96,28 +128,92 @@ export default function DashboardClient({ initialaccounts, folders = [], stats, 
             </p>
             <p className="text-[11px] sm:text-xs text-gray-500 font-medium mt-1">Outstanding</p>
           </Link>
+
+          {/* Year card: its own full-width row on phones, 4th card in the row on desktop */}
+          {yearFilter && <div className="order-first flex w-full sm:order-last sm:w-auto">{yearFilter}</div>}
         </div>
       )}
 
-      {/* Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-[#E5E7EB] mb-6 shadow-sm">
-        <div className="relative">
-          <Search size={17} strokeWidth={2} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search name, area, phone, father name..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#F7F8FA] pl-10 pr-10 py-3 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#131924] text-sm"
-          />
-          {searchQuery !== '' && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#131924] transition-colors"
-              title="Clear search"
+      {/* Folder view top summary bar: metrics on left, compact year dropdown on right */}
+      {isFolderView && (
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-gray-800 shadow-sm tnum">
+              <Users size={14} className="text-gray-400 shrink-0" />
+              {folderAccountCount} {folderAccountCount === 1 ? 'account' : 'accounts'}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-xl border bg-white px-3 py-2 text-xs sm:text-sm font-bold shadow-sm tnum ${
+                folderNetBalance > 0
+                  ? 'border-red-200 text-[#DC2626]'
+                  : folderNetBalance < 0
+                  ? 'border-green-200 text-[#16A34A]'
+                  : 'border-[#E5E7EB] text-gray-700'
+              }`}
+              title={`Total positive debit balances: ${pkrFormatter.format(Math.round(folderTotalDebit))}`}
             >
-              <X size={16} strokeWidth={2} />
-            </button>
+              {folderNetBalance === 0
+                ? 'Balance: Settled'
+                : folderNetBalance > 0
+                ? `Total Debit ${pkrFormatter.format(Math.round(folderNetBalance))}`
+                : `Total Credit ${pkrFormatter.format(Math.round(Math.abs(folderNetBalance)))}`}
+            </span>
+          </div>
+          {yearFilter && <div className="shrink-0">{yearFilter}</div>}
+        </div>
+      )}
+
+      {/* Search & Folder Toolbar */}
+      <div className={`bg-white rounded-2xl border border-[#E5E7EB] shadow-sm ${isFolderView ? 'p-3 mb-4' : 'p-4 mb-6'}`}>
+        <div className={isFolderView ? 'flex flex-col sm:flex-row gap-2.5' : ''}>
+          <div className="relative flex-1">
+            <Search size={17} strokeWidth={2} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search name, area, phone, father name..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className={`w-full bg-[#F7F8FA] pl-10 pr-10 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#131924] text-sm ${isFolderView ? 'py-2.5' : 'py-3'}`}
+            />
+            {searchQuery !== '' && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#131924] transition-colors"
+                title="Clear search"
+              >
+                <X size={16} strokeWidth={2} />
+              </button>
+            )}
+          </div>
+
+          {isFolderView && (
+            <div className="flex items-center gap-2 shrink-0">
+              <select
+                aria-label="Filter by balance"
+                value={balanceFilter}
+                onChange={(e) => setBalanceFilter(e.target.value as 'all' | 'debit' | 'credit' | 'settled')}
+                className="bg-[#F7F8FA] border border-[#E5E7EB] text-gray-800 text-xs sm:text-sm font-semibold rounded-xl px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-[#131924] cursor-pointer"
+              >
+                <option value="all">All balances</option>
+                <option value="debit">Debit only</option>
+                <option value="credit">Credit only</option>
+                <option value="settled">Settled</option>
+              </select>
+
+              <div className="relative flex items-center">
+                <ArrowUpDown size={14} className="absolute left-3 text-gray-400 pointer-events-none" />
+                <select
+                  aria-label="Sort accounts"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'name' | 'debit_desc' | 'credit_desc')}
+                  className="bg-[#F7F8FA] border border-[#E5E7EB] text-gray-800 text-xs sm:text-sm font-semibold rounded-xl pl-8 pr-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-[#131924] cursor-pointer"
+                >
+                  <option value="name">Name A–Z</option>
+                  <option value="debit_desc">Highest Debit</option>
+                  <option value="credit_desc">Highest Credit</option>
+                </select>
+              </div>
+            </div>
           )}
         </div>
       </div>
@@ -136,12 +232,31 @@ export default function DashboardClient({ initialaccounts, folders = [], stats, 
           </p>
         </div>
       ) : isFolderView && displayAccounts.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 px-4 text-center text-[#6B7280]">
+        <div className="flex flex-col items-center justify-center py-16 px-4 text-center text-[#6B7280]">
           <div className="w-14 h-14 rounded-2xl bg-white border border-[#E5E7EB] flex items-center justify-center mb-4">
             <Folder size={24} strokeWidth={1.75} />
           </div>
-          <p className="text-base font-medium text-gray-700">Folder is empty</p>
-          <p className="text-sm text-gray-400 mt-1">Move an account here by editing it.</p>
+          {folderAccountCount === 0 ? (
+            <>
+              <p className="text-base font-medium text-gray-700">Folder is empty</p>
+              <p className="text-sm text-gray-400 mt-1">Move an account here by editing it.</p>
+            </>
+          ) : (
+            <>
+              <p className="text-base font-medium text-gray-700">No matching accounts</p>
+              <p className="text-sm text-gray-400 mt-1">Try adjusting your search or balance filter.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('')
+                  setBalanceFilter('all')
+                }}
+                className="mt-3 px-3.5 py-1.5 rounded-xl border border-[#E5E7EB] bg-white text-xs font-semibold text-[#131924] hover:border-[#131924] transition-colors"
+              >
+                Clear filters
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <>

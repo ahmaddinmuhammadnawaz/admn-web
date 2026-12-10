@@ -1,5 +1,4 @@
-import { changePassword, importData, setYearFilter } from '@/app/actions'
-import { cookies } from 'next/headers'
+import { changePassword, importData, setYearFilter, setFiscalYearStart } from '@/app/actions'
 import Link from 'next/link'
 import { ArrowLeft, KeyRound, CalendarDays } from 'lucide-react'
 import PasswordInput from '@/app/login/PasswordInput'
@@ -7,6 +6,10 @@ import SettingsForm from './SettingsForm'
 import { SubmitButton } from '@/components/SubmitButton'
 import DataManagementClient from './DataManagementClient'
 import YearFilterForm from './YearFilterForm' 
+import FiscalYearForm from './FiscalYearForm'
+import { createClient } from '@/utils/supabase/server'
+import { getYearFilter } from '@/utils/year-filter'
+import { fiscalYearOf } from '@/utils/fiscal'
 
 export default async function SettingsPage({
   searchParams,
@@ -15,10 +18,38 @@ export default async function SettingsPage({
 }) {
   const { error, success } = await searchParams
 
-  const cookieStore = await cookies()
-  const currentYear = new Date().getFullYear().toString()
-  const selectedYear = cookieStore.get('selected_year')?.value || currentYear
-  const years = Array.from({ length: parseInt(currentYear) - 2026 + 5 }, (_, i) => (2026 + i).toString()).reverse()
+  const supabase = await createClient()
+  const [{ data: earliestRows }, { data: dailyRows }, { data: daybookRows }, { years: selectedYears, startMonth }] =
+    await Promise.all([
+      supabase.from('ledger_entries').select('entry_date').order('entry_date', { ascending: true }).limit(1),
+      supabase.from('daily_pages').select('work_date').order('work_date', { ascending: true }).limit(1),
+      supabase.from('daybook_pages').select('work_date').order('work_date', { ascending: true }).limit(1),
+      getYearFilter(),
+    ])
+
+  // Years here are financial years (named by the year they start in)
+  const todayStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Karachi' })
+  const currentYear = fiscalYearOf(todayStr, startMonth)
+  const fallbackStartYear = currentYear - 1
+  // Oldest year across transferred ledger entries AND pending Entry Book / Day Book pages
+  const candidateYears = [
+    earliestRows?.[0]?.entry_date,
+    dailyRows?.[0]?.work_date,
+    daybookRows?.[0]?.work_date,
+  ]
+    .filter(Boolean)
+    .map((v) => fiscalYearOf(String(v), startMonth))
+    .filter((y) => !Number.isNaN(y))
+  const earliestYear = candidateYears.length ? Math.min(...candidateYears) : NaN
+  const startYear = !Number.isNaN(earliestYear)
+    ? Math.min(earliestYear, fallbackStartYear)
+    : fallbackStartYear
+  const endYear = currentYear + 1
+  const years = Array.from(
+    { length: endYear - startYear + 1 },
+    (_, i) => (endYear - i).toString()
+  )
+  const initialSelected = selectedYears === null ? 'All' : selectedYears.join(',')
 
   return (
     <main className="bg-[#F7F8FA] min-h-screen flex flex-col">
@@ -45,12 +76,23 @@ export default async function SettingsPage({
             <div className="bg-[#131924]/5 p-2 rounded-lg">
               <CalendarDays size={20} strokeWidth={2} className="text-[#131924]" />
             </div>
+            <h2 className="text-lg sm:text-xl font-bold text-gray-900">Financial Year Period</h2>
+          </div>
+          <FiscalYearForm initialMonth={startMonth} exampleYear={currentYear} action={setFiscalYearStart} />
+        </div>
+
+        <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#E5E7EB] shadow-sm p-5 sm:p-8 mb-6">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="bg-[#131924]/5 p-2 rounded-lg">
+              <CalendarDays size={20} strokeWidth={2} className="text-[#131924]" />
+            </div>
             <h2 className="text-lg sm:text-xl font-bold text-gray-900">Financial Years</h2>
           </div>
           <YearFilterForm 
             years={years} 
-            initialSelected={selectedYear} 
+            initialSelected={initialSelected} 
             action={setYearFilter} 
+            startMonth={startMonth}
           />
         </div>
 

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import Image from 'next/image'
-import { Settings, ClipboardList, ArrowRight } from 'lucide-react'
+import { Settings, ClipboardList } from 'lucide-react'
 import { LogoutButton } from '@/components/LogoutButton'
 import { signOut } from '@/app/actions'
 

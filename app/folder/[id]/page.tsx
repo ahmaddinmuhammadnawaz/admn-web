@@ -1,13 +1,13 @@
 import { createClient } from '@/utils/supabase/server'
 import { notFound } from 'next/navigation'
-import Link from 'next/link'
 import { ArrowLeft, Folder } from 'lucide-react'
 import BackButton from '@/components/BackButton'
-import { cookies } from 'next/headers'
 import DashboardClient from '@/app/DashboardClient'
 import ManageFolderAccounts from '@/components/ManageFolderAccounts'
 import DeleteFolderButton from '@/components/DeleteFolderButton'
 import EditFolderButton from '@/components/EditFolderButton'
+import { getYearFilter } from '@/utils/year-filter'
+import YearFilter from '@/components/YearFilter'
 
 // Change this line to accept the Promise:
 export default async function FolderPage({ params }: { params: Promise<{ id: string }> }) {
@@ -17,14 +17,7 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
   
   const supabase = await createClient()
   
-  // Read the year filter cookie just like the home page does
-  const cookieStore = await cookies()
-  const rawYear = cookieStore.get('selected_year')?.value
-  const selectedYear = rawYear ? decodeURIComponent(rawYear) : new Date().getFullYear().toString()
-  let p_years = null
-  if (selectedYear !== 'All') {
-    p_years = selectedYear.split(',').map(y => parseInt(y.trim(), 10))
-  }
+  const { years, carry, startMonth } = await getYearFilter()
 
   // The rest of your code stays exactly the same!
   const { data: folder, error: folderError } = await supabase.from('folders').select('*').eq('id', id).single()
@@ -32,13 +25,28 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
   if (folderError || !folder) notFound()
 
   // FIX: Omit null parameters to prevent PostgREST crashes
-  const rpcParams = p_years ? { p_years } : {}
+  const rpcParams = years ? { p_years: years, ...(carry ? { p_carry: true } : {}) } : {}
 
   // Fetch ALL accounts and the aggregated balances simultaneously
-  const [ { data: allAccounts }, { data: balances } ] = await Promise.all([
-    supabase.from('accounts').select('id, name, folder_id, area, status').order('name'),
-    supabase.rpc('get_account_balances', rpcParams) 
+  const [
+    { data: allAccounts, error: accountsError },
+    { data: balances, error: balancesError },
+  ] = await Promise.all([
+    supabase.from('accounts').select('id, name, father_name, phone, reference_person, folder_id, area, status').order('name'),
+    supabase.rpc('get_account_balances', rpcParams),
   ])
+
+  const queryError = accountsError || balancesError
+  if (queryError) {
+    return (
+      <main className="bg-[#F7F8FA] min-h-screen p-4 sm:p-6 lg:p-8 flex items-center justify-center">
+        <div className="max-w-lg w-full bg-red-50 border border-red-200 text-red-700 rounded-2xl p-5 shadow-sm">
+          <p className="font-bold text-base mb-1">Failed to load folder data</p>
+          <p className="text-sm">{queryError.message}</p>
+        </div>
+      </main>
+    )
+  }
   
   // Filter out only the accounts that currently belong to this folder for the main view
   const folderAccounts = allAccounts?.filter(a => a.folder_id === id) || []
@@ -63,7 +71,7 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
             </BackButton>
             <div className="flex items-start gap-2 sm:gap-3 min-w-0">
               <Folder size={24} className="text-white/80 shrink-0 mt-0.5" />
-              <h1 className="text-lg sm:text-xl font-bold break-words">{folder.name}</h1>
+              <h1 className="text-lg sm:text-xl font-bold break-words min-w-0">{folder.name}</h1>
             </div>
           </div>
           
@@ -75,10 +83,11 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
         </div>
       </div>
 
-      <div className="max-w-5xl mx-auto p-4 sm:p-6 lg:p-8">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-6">
         <DashboardClient 
           initialaccounts={accountsWithBalance} 
           isFolderView={true} 
+          yearFilter={<YearFilter selected={years} carry={carry} startMonth={startMonth} variant="pill" label="Financial year:" />}
         />
       </div>
     </main>

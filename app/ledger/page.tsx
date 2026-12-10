@@ -1,37 +1,45 @@
 import { createClient } from '@/utils/supabase/server'
-import { cookies } from 'next/headers'
 import Link from 'next/link'
 import DashboardClient from '@/app/DashboardClient'
 import { signOut } from '@/app/actions'
 import Image from 'next/image'
 import { Settings, ArrowLeft } from 'lucide-react'
-import BackButton from '@/components/BackButton'
 import { LogoutButton } from '@/components/LogoutButton'
 import CreateActionFab from '@/components/CreateActionFab'
+import { getYearFilter } from '@/utils/year-filter'
+import YearFilter from '@/components/YearFilter'
 
 
 export default async function Home() {
   const supabase = await createClient()
 
-  const cookieStore = await cookies()
-  const rawYear = cookieStore.get('selected_year')?.value
-  const selectedYear = rawYear ? decodeURIComponent(rawYear) : new Date().getFullYear().toString()
-  
-  // Format the years array for the updated database function
-  let p_years = null
-  if (selectedYear !== 'All') {
-    p_years = selectedYear.split(',').map(y => parseInt(y.trim(), 10))
-  }
+  const { years, carry, startMonth } = await getYearFilter()
 
   // FIX: Don't send explicit nulls to Supabase to prevent type-casting crashes
-  const rpcParams = p_years ? { p_years } : {}
+  const rpcParams = years ? { p_years: years, ...(carry ? { p_carry: true } : {}) } : {}
 
   // Fetch accounts, folders, and our aggregated balances directly from the database
-  const [ { data: accounts }, { data: folders }, { data: balances } ] = await Promise.all([
-    supabase.from('accounts').select('*').order('name', { ascending: true }),
+  const [
+    { data: accounts, error: accountsError },
+    { data: folders, error: foldersError },
+    { data: balances, error: balancesError },
+  ] = await Promise.all([
+    supabase.from('accounts').select('id, name, father_name, area, phone, reference_person, folder_id, status').order('name', { ascending: true }),
     supabase.from('folders').select('*').order('name', { ascending: true }),
-    supabase.rpc('get_account_balances', rpcParams) 
+    supabase.rpc('get_account_balances', rpcParams),
   ])
+
+  const queryError = accountsError || foldersError || balancesError
+  if (queryError) {
+    return (
+      <main className="bg-[#F7F8FA] min-h-screen p-4 sm:p-6 lg:p-8 flex items-center justify-center">
+        <div className="max-w-lg w-full bg-red-50 border border-red-200 text-red-700 rounded-2xl p-5 shadow-sm">
+          <p className="font-bold text-base mb-1">Failed to load ledger data</p>
+          <p className="text-sm">{queryError.message}</p>
+        </div>
+      </main>
+    )
+  }
 
   // Map the pre-calculated balances for quick lookup
   const balanceMap: Record<string, number> = {}
@@ -110,7 +118,7 @@ export default async function Home() {
             <span className="font-bold text-lg tracking-wide truncate">Ledger Book</span>
           </div>
 
-          <div className="flex items-center gap-4 sm:gap-6 shrink-0">
+          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
             <Link href="/settings" className="text-white/70 hover:text-white transition-colors flex items-center gap-2" title="Settings">
               <Settings size={20} className="md:hidden" />
               <span className="hidden md:inline text-sm font-medium">Settings</span>
@@ -135,6 +143,7 @@ export default async function Home() {
             netBalance,
             balanceLabel
           }}
+          yearFilter={<YearFilter selected={years} carry={carry} startMonth={startMonth} variant="card" />}
         />
       </div>
 

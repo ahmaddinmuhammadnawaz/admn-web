@@ -1,13 +1,9 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 :root {
   --background: #F7F8FA;
   --foreground: #131924;
-  --brand: #131924;
-  --border: #E5E7EB;
-  --danger: #DC2626;
-  --success: #16A34A;
-  --muted: #6B7280;
 }
 
 @theme inline {
@@ -46,9 +42,7 @@ button, a {
 .safe-top {
   padding-top: max(env(safe-area-inset-top), 0px);
 }
-.safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom);
-}
+
 .fab-safe-bottom {
   bottom: calc(1.75rem + env(safe-area-inset-bottom));
 }

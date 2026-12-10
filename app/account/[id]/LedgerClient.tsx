@@ -1,45 +1,60 @@
 'use client'
 
-import { useState, useTransition, useMemo } from 'react'
-import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { useState, useTransition, useEffect } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Search, X, Receipt, Loader2 } from 'lucide-react'
 
 export default function LedgerClient({ 
   initialEntries, 
   currentPage = 1, 
   hasNextPage = false,
-  accountId,
-  accountStatus
+  openingBalance = 0,
+  openingYear = null
 }: { 
   initialEntries: any[], 
   currentPage?: number, 
   hasNextPage?: boolean,
-  accountId: string,
-  accountStatus: string
+  openingBalance?: number,
+  openingYear?: number | string | null
 }) {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const [isPending, startTransition] = useTransition()
 
-  const [searchQuery, setSearchQuery] = useState('')
-  const [filterType, setFilterType] = useState('All')
+  // Search + type live in the URL so the SERVER filters ALL pages of entries,
+  // not just the 100 rows currently loaded.
+  const urlQ = searchParams.get('q') ?? ''
+  const rawType = searchParams.get('type')
+  const filterType = rawType === 'Debit' || rawType === 'Credit' ? rawType : 'All'
+  const [searchQuery, setSearchQuery] = useState(urlQ)
 
-  const filteredEntries = useMemo(() => {
-    return initialEntries.filter((entry) => {
-      if (filterType === 'Debit' && Number(entry.debit) === 0) return false
-      if (filterType === 'Credit' && Number(entry.credit) === 0) return false
-      if (searchQuery === '') return true
-
-      const query = searchQuery.toLowerCase()
-      const detailMatch = (entry.detail || '').toLowerCase().includes(query)
-      const refMatch = (entry.reference || '').toLowerCase().includes(query)
-
-      const [year, month, day] = entry.entry_date.split('-')
-      const dateStr = `${parseInt(day)}/${parseInt(month)}/${year.slice(-2)}`
-      const dateMatch = dateStr.includes(query)
-
-      return detailMatch || refMatch || dateMatch
+  const updateUrl = (mutate: (p: URLSearchParams) => void) => {
+    startTransition(() => {
+      const params = new URLSearchParams(window.location.search)
+      mutate(params)
+      params.delete('page')
+      const qs = params.toString()
+      router.replace(qs ? `?${qs}` : window.location.pathname, { scroll: false })
     })
-  }, [initialEntries, filterType, searchQuery])
+  }
+
+  // Debounce typing so we don't hit the server on every keystroke
+  useEffect(() => {
+    const trimmed = searchQuery.trim()
+    if (trimmed === urlQ) return
+    const t = setTimeout(() => {
+      updateUrl((p) => (trimmed ? p.set('q', trimmed) : p.delete('q')))
+    }, 400)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery])
+
+  const setFilterType = (t: 'All' | 'Debit' | 'Credit') =>
+    updateUrl((p) => (t === 'All' ? p.delete('type') : p.set('type', t)))
+
+  // Server already applied search/type/year, so show the rows as received
+  const filteredEntries = initialEntries
 
   return (
     <div className="flex-1 p-4 md:p-6 lg:p-8 max-w-5xl mx-auto w-full">
@@ -101,13 +116,13 @@ export default function LedgerClient({
       </div>
 
       {/* Empty state */}
-      {filteredEntries.length === 0 ? (
+      {filteredEntries.length === 0 && openingBalance === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 px-4 text-center text-[#6B7280]">
           <div className="w-14 h-14 rounded-2xl bg-white border border-[#E5E7EB] flex items-center justify-center mb-4">
             <Receipt size={24} strokeWidth={1.75} />
           </div>
-          <p className="text-base font-medium text-gray-700">No entries match your search</p>
-          <p className="text-sm text-gray-400 mt-1">Try clearing the search or filter.</p>
+          <p className="text-base font-medium text-gray-700">No entries found</p>
+          <p className="text-sm text-gray-400 mt-1">Try clearing the search, filter or financial year.</p>
         </div>
       ) : (
         <>
@@ -125,6 +140,19 @@ export default function LedgerClient({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E7EB]">
+                  {openingBalance !== 0 && (
+                    <tr className="divide-x divide-[#E5E7EB] bg-[#F7F8FA]">
+                      <td className="px-4 py-3 text-sm text-gray-500 whitespace-nowrap tnum">—</td>
+                      <td className="px-4 py-3 text-sm font-semibold text-gray-700" colSpan={4}>
+                        Opening balance{openingYear ? ` (before ${openingYear})` : ''}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-right whitespace-nowrap">
+                        <span className={`font-bold tnum ${openingBalance > 0 ? 'text-[#DC2626]' : 'text-[#16A34A]'}`}>
+                          {openingBalance > 0 ? 'Debit ' : 'Credit '}{new Intl.NumberFormat('en-PK').format(Math.abs(openingBalance))}
+                        </span>
+                      </td>
+                    </tr>
+                  )}
                   {(() => {
                     const pkrFormatter = new Intl.NumberFormat('en-PK')
                     // Reverses the array to display oldest at the top, newest at the bottom
@@ -141,7 +169,20 @@ export default function LedgerClient({
                               return `${parseInt(d)}/${parseInt(m)}/${y.slice(-2)}`
                             })()}
                           </td>
-                          <td className="px-4 py-3 text-sm text-gray-900 min-w-[200px] break-words whitespace-pre-wrap" title={entry.detail}>{entry.detail || ''}</td>
+                          <td className="px-4 py-3 text-sm text-gray-900 min-w-[200px] break-words whitespace-pre-wrap" title={entry.detail}>
+                            <div className="flex items-start justify-between gap-2">
+                              <span>{entry.detail || ''}</span>
+                              {entry.source && entry.source !== 'ledger' && entry.source_page_id && (
+                                <Link
+                                  href={`/${entry.source}/${entry.source_page_id}`}
+                                  className="no-print shrink-0 inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors"
+                                  title={`Open pending ${entry.source === 'daily' ? 'Entry Book' : 'Day Book'} page`}
+                                >
+                                  {entry.source === 'daily' ? 'Entry Book · Pending' : 'Day Book · Pending'}
+                                </Link>
+                              )}
+                            </div>
+                          </td>
                           <td className="px-4 py-3 text-sm text-gray-500 min-w-[120px] break-words whitespace-pre-wrap" title={entry.reference}>{entry.reference || ''}</td>
                           <td className="px-4 py-3 text-sm text-right font-semibold text-[#DC2626] tnum whitespace-nowrap">{formattedDebit}</td>
                           <td className="px-4 py-3 text-sm text-right font-semibold text-[#16A34A] tnum whitespace-nowrap">{formattedCredit}</td>

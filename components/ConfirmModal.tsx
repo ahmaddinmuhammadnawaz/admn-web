@@ -7,13 +7,14 @@ import { useFormStatus } from 'react-dom'
 interface ConfirmModalProps {
   isOpen: boolean
   onClose: () => void
-  onConfirm: () => void
+  onConfirm: (typedWord?: string) => void
   title: string
   description: string
   confirmText?: string
   isDestructive?: boolean
   requireWord?: string
   isLoading?: boolean
+  confirmDisabled?: boolean
 }
 
 export function ConfirmModal({
@@ -26,6 +27,7 @@ export function ConfirmModal({
   isDestructive = false,
   requireWord,
   isLoading = false,
+  confirmDisabled = false,
 }: ConfirmModalProps) {
   const [typedWord, setTypedWord] = useState('')
   const { pending } = useFormStatus() 
@@ -38,7 +40,8 @@ export function ConfirmModal({
 
   if (!isOpen) return null
 
-  const isButtonDisabled = (requireWord ? typedWord !== requireWord : false) || isCurrentlyLoading
+  const isButtonDisabled =
+    confirmDisabled || (requireWord ? typedWord !== requireWord : false) || isCurrentlyLoading
 
   return (
     <div className="fixed inset-0 z-50 bg-[#131924]/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
@@ -57,7 +60,7 @@ export function ConfirmModal({
 
         {/* Body */}
         <div className="p-5 flex flex-col gap-4">
-          <p className="text-sm text-[#6B7280] leading-relaxed">
+          <p className={`text-sm leading-relaxed ${isDestructive ? 'text-red-700 font-medium' : 'text-[#6B7280]'}`}>
             {description}
           </p>
 
@@ -95,7 +98,7 @@ export function ConfirmModal({
           
           <button
             type="button" // FIX 3: Prevent double-submission conflicts
-            onClick={onConfirm}
+            onClick={() => onConfirm(typedWord)}
             disabled={isButtonDisabled}
             className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
               isDestructive ? 'bg-[#DC2626] hover:bg-red-700' : 'bg-[#131924] hover:bg-gray-800'

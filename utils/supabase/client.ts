@@ -1,5 +1,6 @@
 import { createBrowserClient } from '@supabase/ssr'
 
+// Browser-side client (uses the logged-in user's session cookie).
 export function createClient() {
   return createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

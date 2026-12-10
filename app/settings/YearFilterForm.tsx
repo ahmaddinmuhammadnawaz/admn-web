@@ -2,15 +2,18 @@
 
 import { useState } from 'react'
 import { SubmitButton } from '@/components/SubmitButton'
+import { fiscalYearLabel } from '@/utils/fiscal'
 
 export default function YearFilterForm({ 
   years, 
   initialSelected, 
-  action 
+  action, 
+  startMonth = 1 
 }: { 
   years: string[], 
   initialSelected: string, 
-  action: (formData: FormData) => void 
+  action: (formData: FormData) => void, 
+  startMonth?: number 
 }) {
   // Initialize state based on the current cookie value
   const [selected, setSelected] = useState<string[]>(
@@ -75,7 +78,7 @@ export default function YearFilterForm({
                 className="peer sr-only" 
               />
               <div className="px-4 py-2.5 rounded-xl border border-[#E5E7EB] peer-checked:bg-[#131924] peer-checked:text-white peer-checked:border-[#131924] text-gray-600 transition-all text-sm font-bold">
-                {year}
+                {fiscalYearLabel(year, startMonth)}
               </div>
             </label>
           ))}

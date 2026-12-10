@@ -8,7 +8,7 @@ import { SubmitButton } from '@/components/SubmitButton'
 export default async function Login({
   searchParams,
 }: {
-  searchParams: Promise<{ message: string }>
+  searchParams: Promise<{ message?: string }>
 }) {
   const { message } = await searchParams
 
@@ -24,7 +24,7 @@ export default async function Login({
     })
 
     if (error) {
-      return redirect('/login?message=Invalid email or password')
+      return redirect('/login?message=Invalid%20email%20or%20password')
     }
 
     return redirect('/')

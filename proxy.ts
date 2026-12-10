@@ -15,7 +15,7 @@ export async function proxy(request: NextRequest) {
           return request.cookies.getAll()
         },
         setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value, options }) => request.cookies.set(name, value))
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
           supabaseResponse = NextResponse.next({
             request,
           })
@@ -42,6 +42,23 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone()
     url.pathname = '/'
     return NextResponse.redirect(url)
+  }
+
+    const pathname = request.nextUrl.pathname
+
+  // The real route is never reachable directly.
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    return new NextResponse('Not found', { status: 404 })
+  }
+
+  // Secret URL -> internal /admin route (URL in the browser stays the secret one)
+  const adminPath = process.env.ADMIN_SECRET_PATH
+  if (adminPath && pathname === adminPath) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/admin'
+    const rewritten = NextResponse.rewrite(url, { request })
+    supabaseResponse.cookies.getAll().forEach((c) => rewritten.cookies.set(c))
+    return rewritten
   }
 
   return supabaseResponse

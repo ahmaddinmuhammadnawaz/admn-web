@@ -1,15 +1,20 @@
 'use server'
 import { createClient } from '@/utils/supabase/server'
+import { createAdminClient } from '@/utils/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
+import { fiscalYearOf, getFiscalStartMonth } from '@/utils/fiscal'
+import { isAccountSettled } from '@/utils/account'
 export async function addaccount(formData: FormData) {
   const supabase = await createClient()
   const folderId = formData.get('folder_id') as string
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
+  const newName = String(formData.get('name') ?? '').trim()
+  if (!newName) throw new Error('Account name is required')
   const { data, error } = await supabase.from('accounts').insert({
-    name: formData.get('name') as string,
+    name: newName,
     father_name: (formData.get('father_name') as string) || null,
     area: (formData.get('area') as string) || null,
     phone: (formData.get('phone') as string) || null,
@@ -30,8 +35,6 @@ export async function addaccount(formData: FormData) {
 
 export async function signOut() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error('Unauthorized')
   await supabase.auth.signOut()
   redirect('/login')
 }
@@ -41,6 +44,30 @@ export async function toggleAccountStatus(accountId: string, currentStatus: stri
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
   const newStatus = currentStatus === 'Active' ? 'Closed' : 'Active'
+
+  if (newStatus === 'Closed') {
+    const { data: latestBalanceRows, error: balanceError } = await supabase.rpc('get_ledger_with_balances', {
+      p_account_id: accountId,
+      p_limit: 1,
+      p_offset: 0,
+      p_type: 'All',
+    })
+
+    if (balanceError) {
+      console.error('Error verifying account balance:', balanceError)
+      throw new Error('Failed to verify account balance before closing')
+    }
+
+    const latestBalance =
+      latestBalanceRows && latestBalanceRows.length > 0
+        ? latestBalanceRows[0].running_balance
+        : 0
+
+    if (!isAccountSettled({ balance: latestBalance })) {
+      throw new Error('Unsettled accounts (with remaining debit or credit) cannot be closed.')
+    }
+  }
+
   const { error } = await supabase
     .from('accounts')
     .update({ status: newStatus })
@@ -63,12 +90,9 @@ export async function changePassword(formData: FormData) {
   if (newPassword !== confirmPassword) {
     return redirect('/settings?error=Passwords do not match')
   }
-  // Get current user to verify their email
-  const { data } = await supabase.auth.getUser()
-  if (!data.user) throw new Error('Unauthorized')
   // Verify the old password is correct
   const { error: signInError } = await supabase.auth.signInWithPassword({
-    email: data.user.email!,
+    email: user.email!,
     password: oldPassword,
   })
   if (signInError) {
@@ -89,57 +113,36 @@ export async function deleteAccount(accountId: string) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
 
-  // 1. Delete un-transferred daily entries associated with this account
-  const { error: dailyError } = await supabase
-    .from('daily_entries')
-    .delete()
+  const { data: docRows } = await supabase
+    .from('account_documents')
+    .select('storage_path')
     .eq('account_id', accountId)
-  if (dailyError) {
-    console.error('Error deleting daily entries:', dailyError)
-    throw new Error('Failed to delete daily entries')
-  }
 
-  // 2. Delete un-transferred daybook entries associated with this account
-  const { error: daybookError } = await supabase
-    .from('daybook_entries')
-    .delete()
-    .eq('account_id', accountId)
-  if (daybookError) {
-    console.error('Error deleting daybook entries:', daybookError)
-    throw new Error('Failed to delete daybook entries')
-  }
-
-  // 3. Delete all ledger entries associated with this account
-  const { error: entriesError } = await supabase
-    .from('ledger_entries')
-    .delete()
-    .eq('account_id', accountId)
-  if (entriesError) {
-    console.error('Error deleting ledger entries:', entriesError)
-    throw new Error('Failed to delete ledger entries')
-  }
-
-  // 4. Finally, delete the account itself
-  const { error: accountError } = await supabase
-    .from('accounts')
-    .delete()
-    .eq('id', accountId)
-  if (accountError) {
-    console.error('Error deleting account:', accountError)
+  const { error } = await supabase.rpc('delete_account_cascade', {
+    p_account_id: accountId,
+  })
+  if (error) {
+    console.error('Error deleting account:', error)
     throw new Error('Failed to delete account')
   }
 
-  // Refresh the main dashboard and redirect to it
+  if (docRows && docRows.length > 0) {
+    await supabase.storage.from('account-documents').remove(docRows.map((d) => d.storage_path))
+  }
+
   revalidatePath('/ledger')
   redirect('/ledger', 'replace')
 }
+
 export async function editaccount(accountId: string, formData: FormData) {
   const supabase = await createClient()
   const folderId = formData.get('folder_id') as string
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error('Unauthorized')
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) throw new Error('Unauthorized')
+  const name = formData.get('name') as string
+  if (!name || !name.trim()) throw new Error('Account name is required')
   const { error } = await supabase.from('accounts').update({
-    name: formData.get('name') as string,
+    name,
     father_name: (formData.get('father_name') as string) || null,
     area: (formData.get('area') as string) || null,
     phone: (formData.get('phone') as string) || null,
@@ -148,7 +151,7 @@ export async function editaccount(accountId: string, formData: FormData) {
     crop: (formData.get('crop') as string) || null,
     note: (formData.get('note') as string) || null,
     folder_id: folderId === 'none' ? null : folderId,
-  }).eq('id', accountId)
+  }).eq('id', accountId).select('id').single()
   if (error) {
     console.error('Error updating account:', error)
     throw new Error('Failed to update account')
@@ -165,7 +168,8 @@ export async function exportData() {
   const PAGE = 1000
 
   async function fetchAll(table: string) {
-    const rows: any[] = []
+    const rows: Record<string, unknown>[] = []
+    const seenIds = new Set<string>()
     let from = 0
 
     while (true) {
@@ -178,24 +182,21 @@ export async function exportData() {
       if (error) throw new Error(`Export failed on ${table}: ${error.message}`)
       if (!data || data.length === 0) break
 
-      rows.push(...data)
-      from += data.length
-    }
+      for (const row of data) {
+        const id = row.id != null ? String(row.id) : null
+        if (id && seenIds.has(id)) continue
+        if (id) seenIds.add(id)
+        rows.push(row)
+      }
 
-    // Safety check: make sure we got every row
-    const { count, error: countError } = await supabase
-      .from(table)
-      .select('id', { count: 'exact', head: true })
-
-    if (countError) throw new Error(`Count failed on ${table}: ${countError.message}`)
-    if (count !== rows.length) {
-      throw new Error(`Export mismatch on ${table}: expected ${count}, got ${rows.length}`)
+      if (data.length < PAGE) break
+      from += PAGE
     }
 
     return rows
   }
 
-  const [folders, accounts, entries, dailyPages, dailyEntries, daybookPages, daybookEntries] =
+  const [folders, accounts, entries, dailyPages, dailyEntries, daybookPages, daybookEntries, accountDocuments] =
     await Promise.all([
       fetchAll('folders'),
       fetchAll('accounts'),
@@ -204,10 +205,11 @@ export async function exportData() {
       fetchAll('daily_entries'),
       fetchAll('daybook_pages'),
       fetchAll('daybook_entries'),
+      fetchAll('account_documents'),
     ])
 
   return JSON.stringify({
-    version: 4,
+    version: 5,
     timestamp: new Date().toISOString(),
     counts: {
       folders: folders.length,
@@ -217,6 +219,7 @@ export async function exportData() {
       daily_entries: dailyEntries.length,
       daybook_pages: daybookPages.length,
       daybook_entries: daybookEntries.length,
+      account_documents: accountDocuments.length,
     },
     folders,
     accounts,
@@ -225,134 +228,293 @@ export async function exportData() {
     dailyEntries,
     daybookPages,
     daybookEntries,
+    accountDocuments,
   })
 }
 
-export async function deleteAllData() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  
-  if (!user) {
-    return { error: 'Unauthorized' }
+
+
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5])
+
+const BACKUP_SECTIONS: readonly {
+  key: string
+  countKey: string
+  allowedColumns: readonly string[]
+  legacyIgnoredColumns?: readonly string[]
+  optionalCount?: boolean
+}[] = [
+    {
+      key: 'folders',
+      countKey: 'folders',
+      allowedColumns: ['id', 'name', 'created_at'],
+    },
+    {
+      key: 'accounts',
+      countKey: 'accounts',
+      allowedColumns: [
+        'id',
+        'name',
+        'father_name',
+        'area',
+        'phone',
+        'reference_person',
+        'cnic',
+        'crop',
+        'note',
+        'folder_id',
+        'status',
+        'created_at',
+      ],
+    },
+    {
+      key: 'entries',
+      countKey: 'ledger_entries',
+      allowedColumns: [
+        'id', 'account_id', 'debit', 'credit', 'page_no', 'detail',
+        'reference', 'entry_date', 'created_at',
+        'source_table', 'source_page_id', 'source_entry_id',
+      ],
+      legacyIgnoredColumns: ['category_id'],
+    },
+    {
+      key: 'dailyPages',
+      countKey: 'daily_pages',
+      allowedColumns: ['id', 'work_date', 'page_no', 'is_transferred', 'created_at'],
+    },
+    {
+      key: 'dailyEntries',
+      countKey: 'daily_entries',
+      allowedColumns: ['id', 'page_id', 'account_id', 'detail', 'reference', 'debit', 'credit', 'created_at'],
+    },
+    {
+      key: 'daybookPages',
+      countKey: 'daybook_pages',
+      allowedColumns: ['id', 'work_date', 'page_no', 'is_transferred', 'created_at'],
+    },
+    {
+      key: 'daybookEntries',
+      countKey: 'daybook_entries',
+      allowedColumns: ['id', 'page_id', 'account_id', 'detail', 'reference', 'debit', 'credit', 'created_at'],
+    },
+    {
+      key: 'accountDocuments',
+      countKey: 'account_documents',
+      allowedColumns: ['id', 'account_id', 'storage_path', 'file_name', 'size_bytes', 'sort_order', 'created_at'],
+      optionalCount: true, // backups made before version 5 have no count for this
+    },
+  ]
+
+function validateAndSanitizeBackup(
+  parsed: unknown
+): { error: string; sanitized?: undefined } | { error: null; sanitized: Record<string, Record<string, unknown>[]> } {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { error: 'Invalid backup file: expected a JSON object.' }
   }
 
-  try {
-    // 1. Delete child entries first to avoid foreign-key constraint blocks
-    await supabase.from('ledger_entries').delete().not('id', 'is', null)
-    await supabase.from('daily_entries').delete().not('id', 'is', null)
-    await supabase.from('daybook_entries').delete().not('id', 'is', null)
-    
-    // 2. Delete parent structures next
-    await supabase.from('daily_pages').delete().not('id', 'is', null)
-    await supabase.from('daybook_pages').delete().not('id', 'is', null)
-    await supabase.from('accounts').delete().not('id', 'is', null)
-    await supabase.from('folders').delete().not('id', 'is', null)
+  const data = parsed as Record<string, unknown>
 
-    // Revalidate paths to clear the UI caches
-    revalidatePath('/', 'layout')
-    
-    return { success: true }
-  } catch (error) {
-    console.error("Delete all error:", error)
-    return { error: 'Failed to delete all data. Please try again.' }
+  if (
+    typeof data.version !== 'number' ||
+    !Number.isInteger(data.version) ||
+    !SUPPORTED_BACKUP_VERSIONS.has(data.version)
+  ) {
+    return { error: 'Unsupported or invalid backup version.' }
   }
+
+  let hasNonEmptyArray = false
+  const sanitized: Record<string, Record<string, unknown>[]> = {}
+
+  for (const { key, allowedColumns, legacyIgnoredColumns } of BACKUP_SECTIONS) {
+    if (data[key] === undefined) continue
+
+    const section = data[key]
+    if (!Array.isArray(section)) {
+      return { error: `Invalid backup file: "${key}" must be an array.` }
+    }
+
+    if (section.length > 0) {
+      hasNonEmptyArray = true
+    }
+
+    const allowedSet = new Set(allowedColumns)
+    const legacySet = new Set(legacyIgnoredColumns ?? [])
+    const sanitizedRows: Record<string, unknown>[] = []
+
+    for (let i = 0; i < section.length; i++) {
+      const item = section[i]
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        return { error: `Invalid backup file: "${key}[${i}]" must be an object.` }
+      }
+      const row = item as Record<string, unknown>
+      const id = row.id
+      const hasId =
+        (typeof id === 'string' && id.trim().length > 0) ||
+        (typeof id === 'number' && Number.isFinite(id))
+      if (!hasId) {
+        return { error: `Invalid backup file: "${key}[${i}]" is missing a non-empty id.` }
+      }
+
+      const cleanRow: Record<string, unknown> = {}
+      for (const col of Object.keys(row)) {
+        if (allowedSet.has(col)) {
+          cleanRow[col] = row[col]
+        } else if (!legacySet.has(col)) {
+          return { error: `Invalid backup file: unexpected column "${col}" in "${key}[${i}]".` }
+        }
+      }
+      sanitizedRows.push(cleanRow)
+    }
+
+    if (sanitizedRows.length > 0) {
+      sanitized[key] = sanitizedRows
+    }
+  }
+
+  if (!hasNonEmptyArray) {
+    return { error: 'Backup file contains no data to restore.' }
+  }
+
+  if (data.counts !== undefined) {
+    if (!data.counts || typeof data.counts !== 'object' || Array.isArray(data.counts)) {
+      return { error: 'Invalid backup file: "counts" must be an object.' }
+    }
+    const counts = data.counts as Record<string, unknown>
+    for (const { key, countKey, optionalCount } of BACKUP_SECTIONS) {
+      if (optionalCount && counts[countKey] === undefined) continue
+      const expectedLength = Array.isArray(data[key]) ? (data[key] as unknown[]).length : 0
+      if (counts[countKey] !== expectedLength) {
+        return { error: `Backup count mismatch for "${countKey}".` }
+      }
+    }
+  }
+
+  return { error: null, sanitized }
 }
 
 export async function importData(formData: FormData) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/settings?error=Unauthorized')
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) redirect('/settings?error=Unauthorized')
 
-  try {
-    const file = formData.get('backupFile') as File
-    const importMode = formData.get('importMode') as string // NEW: retrieve mode
-    if (!file) throw new Error('No file uploaded')
+  const errorMessage = await (async (): Promise<string | null> => {
+    try {
+      const file = formData.get('backupFile') as File | null
+      const rawMode = formData.get('importMode')
+      const importMode = rawMode === 'replace' ? 'replace' : rawMode === 'merge' ? 'merge' : null
+      if (!file) return 'No file uploaded'
+      if (!importMode) return 'Invalid import mode'
 
-    const fileContent = await file.text()
-    const parsedData = JSON.parse(fileContent)
+      const fileContent = await file.text()
+      const parsedData: unknown = JSON.parse(fileContent)
 
-    // NEW: Wipe existing data if "replace" mode is selected
-    if (importMode === 'replace') {
-      // Must delete child entries first to avoid foreign-key constraint blocks
-      await supabase.from('ledger_entries').delete().not('id', 'is', null)
-      await supabase.from('daily_entries').delete().not('id', 'is', null)
-      await supabase.from('daybook_entries').delete().not('id', 'is', null)
-      
-      // Delete parent structures next
-      await supabase.from('daily_pages').delete().not('id', 'is', null)
-      await supabase.from('daybook_pages').delete().not('id', 'is', null)
-      await supabase.from('accounts').delete().not('id', 'is', null)
-      await supabase.from('folders').delete().not('id', 'is', null)
-    }
+      const validation = validateAndSanitizeBackup(parsedData)
+      if (validation.error !== null) return validation.error
 
-    // 1. Restore Folders
-    if (parsedData.folders && parsedData.folders.length > 0) {
-      const { error: folderError } = await supabase.from('folders').upsert(parsedData.folders)
-      if (folderError) throw folderError
-    }
+      // In replace mode, remember which picture files exist now so that files the
+      // backup does not know about can be cleaned up after a successful restore.
+      const oldPaths: string[] = []
+      if (importMode === 'replace') {
+        for (let from = 0; ; from += 1000) {
+          const { data: docRows } = await supabase
+            .from('account_documents')
+            .select('storage_path')
+            .order('id', { ascending: true })
+            .range(from, from + 999)
+          if (!docRows || docRows.length === 0) break
+          oldPaths.push(...docRows.map((r) => r.storage_path))
+          if (docRows.length < 1000) break
+        }
+      }
 
-    // 2. Restore Accounts
-    if (parsedData.accounts && parsedData.accounts.length > 0) {
-      const { error: accountError } = await supabase.from('accounts').upsert(parsedData.accounts)
-      if (accountError) throw accountError
-    }
-
-    // 3. Restore Master Ledger Entries (with Legacy Data Sanitization)
-    if (parsedData.entries && parsedData.entries.length > 0) {
-      const cleanedEntries = parsedData.entries.map((entry: any) => {
-        const { category_id, ...validEntryData } = entry
-        return validEntryData
+      const adminDb = createAdminClient()
+      const { error } = await adminDb.rpc('restore_backup', {
+        p_backup: validation.sanitized,
+        p_mode: importMode,
       })
-      const { error: entryError } = await supabase.from('ledger_entries').upsert(cleanedEntries)
-      if (entryError) throw entryError
-    }
+      if (error) {
+        console.error('Restore backup RPC failed:', error)
+        return 'Failed to restore backup. Please check the backup file and try again.'
+      }
 
-    // 4. Restore Entry Book Pages
-    if (parsedData.dailyPages && parsedData.dailyPages.length > 0) {
-      const { error: pageError } = await supabase.from('daily_pages').upsert(parsedData.dailyPages)
-      if (pageError) throw pageError
-    }
+      if (importMode === 'replace' && oldPaths.length > 0) {
+        try {
+          const keep = new Set(
+            (validation.sanitized.accountDocuments ?? []).map((r) => String(r.storage_path))
+          )
+          const orphans = oldPaths.filter((p) => !keep.has(p))
+          for (let i = 0; i < orphans.length; i += 100) {
+            await supabase.storage.from('account-documents').remove(orphans.slice(i, i + 100))
+          }
+        } catch (cleanupErr) {
+          console.error('Picture cleanup after restore failed:', cleanupErr)
+        }
+      }
 
-    // 5. Restore Entry Book Entries 
-    if (parsedData.dailyEntries && parsedData.dailyEntries.length > 0) {
-      const { error: dailyEntryError } = await supabase.from('daily_entries').upsert(parsedData.dailyEntries)
-      if (dailyEntryError) throw dailyEntryError
+      return null
+    } catch (error) {
+      console.error("Import error:", error)
+      return 'Invalid backup file or import failed'
     }
+  })()
 
-    // 6. Restore Day Book Pages
-    if (parsedData.daybookPages && parsedData.daybookPages.length > 0) {
-      const { error: daybookPageError } = await supabase.from('daybook_pages').upsert(parsedData.daybookPages)
-      if (daybookPageError) throw daybookPageError
-    }
-
-    // 7. Restore Day Book Entries
-    if (parsedData.daybookEntries && parsedData.daybookEntries.length > 0) {
-      const { error: daybookEntryError } = await supabase.from('daybook_entries').upsert(parsedData.daybookEntries)
-      if (daybookEntryError) throw daybookEntryError
-    }
-
-  } catch (error) {
-    console.error("Import error:", error)
-    redirect('/settings?error=Invalid+backup+file+or+import+failed')
+  if (errorMessage) {
+    redirect(`/settings?error=${encodeURIComponent(errorMessage)}`)
   }
 
+  revalidatePath('/', 'layout')
   redirect('/settings?success=Data+restored+successfully')
 }
 
 export async function setYearFilter(formData: FormData) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('Unauthorized')
   // getAll retrieves an array of all checked checkboxes with the name "year"
   const years = formData.getAll('year') as string[]
   const cookieStore = await cookies()
   // If "All" is selected, or if they unchecked everything, default to 'All'
   if (years.includes('All') || years.length === 0) {
-    cookieStore.set('selected_year', 'All', { path: '/' })
+    cookieStore.set('selected_year', 'All', { path: '/', maxAge: 60 * 60 * 24 * 365 })
   } else {
     // Save as a comma-separated string (e.g., "2024,2025")
-    cookieStore.set('selected_year', years.join(','), { path: '/' })
+    cookieStore.set('selected_year', years.join(','), { path: '/', maxAge: 60 * 60 * 24 * 365 })
   }
   revalidatePath('/', 'layout')
   redirect('/settings?success=Financial years updated successfully')
 }
+export async function setFiscalYearStart(formData: FormData) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('Unauthorized')
+
+  const month = Number(formData.get('startMonth'))
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    return redirect('/settings?error=Please choose a valid start month')
+  }
+
+  try {
+    const adminDb = createAdminClient()
+    const { error } = await adminDb
+      .from('app_settings')
+      .upsert({ key: 'fy_start_month', value: String(month), updated_at: new Date().toISOString() })
+    if (error) {
+      console.error('Error saving fiscal year start:', error)
+      return redirect('/settings?error=' + encodeURIComponent('Could not save the financial year. Please try again.'))
+    }
+  } catch (err) {
+    console.error('Error saving fiscal year start:', err)
+    return redirect('/settings?error=' + encodeURIComponent('Could not save the financial year. Please try again.'))
+  }
+
+  // The meaning of a year changes with the start month, so go back to "All time"
+  const cookieStore = await cookies()
+  cookieStore.set('selected_year', 'All', { path: '/', maxAge: 60 * 60 * 24 * 365 })
+  cookieStore.set('carry_forward', '0', { path: '/', maxAge: 60 * 60 * 24 * 365 })
+
+  revalidatePath('/', 'layout')
+  redirect('/settings?success=' + encodeURIComponent('Financial year updated. The year filter was reset to All time.'))
+}
+
 export async function createFolder(formData: FormData) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -368,28 +530,48 @@ export async function createFolder(formData: FormData) {
 }
 export async function manageFolderAccounts(folderId: string, selectedAccountIds: string[]) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error('Unauthorized')
-  if (selectedAccountIds.length > 0) {
-    // 1. Remove folder_id from accounts that are CURRENTLY in this folder but were UNCHECKED
-    await supabase.from('accounts')
-      .update({ folder_id: null })
-      .eq('folder_id', folderId)
-      // Reverted to standard PostgREST syntax for .not()
-      .not('id', 'in', `(${selectedAccountIds.join(',')})`)
-    // 2. Add this folder_id to all CHECKED accounts
-    await supabase.from('accounts')
-      .update({ folder_id: folderId })
-      .in('id', selectedAccountIds)
-  } else {
-    // If the array is empty (user unchecked everything), remove all accounts from this folder
-    await supabase.from('accounts')
-      .update({ folder_id: null })
-      .eq('folder_id', folderId)
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) throw new Error('Unauthorized')
+
+  try {
+    if (selectedAccountIds.length > 0) {
+      // 1. Remove folder_id from accounts that are CURRENTLY in this folder but were UNCHECKED
+      const { error: removeError } = await supabase.from('accounts')
+        .update({ folder_id: null })
+        .eq('folder_id', folderId)
+        // Reverted to standard PostgREST syntax for .not()
+        .not('id', 'in', `(${selectedAccountIds.join(',')})`)
+      if (removeError) {
+        console.error('Error removing accounts from folder:', removeError)
+        return { error: `Failed to update folder accounts: ${removeError.message}` }
+      }
+
+      // 2. Add this folder_id to all CHECKED accounts
+      const { error: addError } = await supabase.from('accounts')
+        .update({ folder_id: folderId })
+        .in('id', selectedAccountIds)
+      if (addError) {
+        console.error('Error adding accounts to folder:', addError)
+        return { error: `Failed to update folder accounts: ${addError.message}` }
+      }
+    } else {
+      // If the array is empty (user unchecked everything), remove all accounts from this folder
+      const { error: clearError } = await supabase.from('accounts')
+        .update({ folder_id: null })
+        .eq('folder_id', folderId)
+      if (clearError) {
+        console.error('Error clearing accounts from folder:', clearError)
+        return { error: `Failed to update folder accounts: ${clearError.message}` }
+      }
+    }
+    // Refresh the UI
+    revalidatePath(`/folder/${folderId}`)
+    revalidatePath('/ledger')
+    return { success: true }
+  } catch (err) {
+    console.error('Unexpected error managing folder accounts:', err)
+    return { error: 'An unexpected error occurred while updating folder accounts.' }
   }
-  // Refresh the UI
-  revalidatePath(`/folder/${folderId}`)
-  revalidatePath('/ledger')
 }
 // --- SAFE FOLDER ACTIONS ---
 export async function editFolder(folderId: string, formData: FormData) {
@@ -435,10 +617,15 @@ export async function deleteFolder(folderId: string) {
     if (!user) return { error: 'You must be logged in to do this.' }
 
     // explicitly detach all accounts so they return to the home screen
-    await supabase
+    const { error: detachError } = await supabase
       .from('accounts')
       .update({ folder_id: null })
       .eq('folder_id', folderId)
+
+    if (detachError) {
+      console.error('Database Error:', detachError)
+      return { error: 'Could not detach accounts, folder was not deleted' }
+    }
 
     const { error } = await supabase
       .from('folders')
@@ -463,7 +650,10 @@ export async function createDailyPage(formData: FormData) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Unauthorized' }
-  const date = formData.get('date') as string
+  const date = String(formData.get('date') ?? '')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
+    return { error: 'Please choose a valid date.' }
+  }
 
   const { data, error } = await supabase.from('daily_pages').insert({ work_date: date }).select().single()
 
@@ -478,115 +668,216 @@ export async function createDailyPage(formData: FormData) {
   redirect(`/daily/${data.id}`)
 }
 
+function parseEntryForm(formData: FormData): {
+  accountId: string
+  type: 'Debit' | 'Credit'
+  amount: number
+  detail: string | null
+  reference: string | null
+} {
+  const accountId = String(formData.get('account_id') ?? '').trim()
+  if (!accountId) {
+    throw new Error('Account is required')
+  }
+
+  const type = formData.get('type')
+  if (type !== 'Debit' && type !== 'Credit') {
+    throw new Error('Entry type must be Debit or Credit')
+  }
+
+  const rawAmount = formData.get('amount')
+  const parsedAmount = Number(rawAmount)
+  if (
+    rawAmount === null ||
+    String(rawAmount).trim() === '' ||
+    !Number.isFinite(parsedAmount) ||
+    parsedAmount <= 0
+  ) {
+    throw new Error('Amount must be a finite number greater than 0')
+  }
+
+  const amount = Math.round(parsedAmount * 100) / 100
+  if (amount <= 0) {
+    throw new Error('Amount must be greater than 0')
+  }
+
+  return {
+    accountId,
+    type,
+    amount,
+    detail: (formData.get('detail') as string) || null,
+    reference: (formData.get('reference') as string) || null,
+  }
+}
+
+async function assertPageOpen(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  table: 'daily_pages' | 'daybook_pages',
+  pageId: string
+) {
+  const { data: page, error } = await supabase
+    .from(table)
+    .select('is_transferred')
+    .eq('id', pageId)
+    .single()
+
+  if (error || !page) {
+    if (error && error.code !== 'PGRST116') {
+      console.error(`Error checking ${table}:`, error)
+      throw new Error(`Failed to verify page status: ${error.message}`)
+    }
+    throw new Error('Page not found')
+  }
+
+  if (page.is_transferred) {
+    throw new Error('This page is already transferred and locked')
+  }
+}
+
+async function assertEntryPageOpen(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  entriesTable: 'daily_entries' | 'daybook_entries',
+  pageTable: 'daily_pages' | 'daybook_pages',
+  entryId: string
+) {
+  const { data: existingEntry, error } = await supabase
+    .from(entriesTable)
+    .select('page_id')
+    .eq('id', entryId)
+    .single()
+
+  if (error || !existingEntry) {
+    if (error && error.code !== 'PGRST116') {
+      console.error(`Error fetching ${entriesTable}:`, error)
+      throw new Error(`Failed to fetch entry: ${error.message}`)
+    }
+    throw new Error('Entry not found')
+  }
+
+  await assertPageOpen(supabase, pageTable, existingEntry.page_id)
+}
+
 export async function addDailyEntry(pageId: string, formData: FormData) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
-  const type = formData.get('type') as string
-  const amount = parseFloat(formData.get('amount') as string) || 0
+
+  await assertPageOpen(supabase, 'daily_pages', pageId)
+  const { accountId, type, amount, detail, reference } = parseEntryForm(formData)
   const isDebit = type === 'Debit'
 
   const { error } = await supabase.from('daily_entries').insert({
     page_id: pageId,
-    account_id: formData.get('account_id') as string,
-    detail: formData.get('detail') as string || null,
-    reference: formData.get('reference') as string || null,
+    account_id: accountId,
+    detail,
+    reference,
     debit: isDebit ? amount : 0,
     credit: isDebit ? 0 : amount
   })
   if (error) throw new Error('Failed to add entry')
-  revalidatePath(`/daily/${pageId}`)
+  revalidatePath('/', 'layout')
 }
 
 export async function deleteDailyEntry(entryId: string, pageId: string) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
-  const { error } = await supabase.from('daily_entries').delete().eq('id', entryId)
+
+  await assertEntryPageOpen(supabase, 'daily_entries', 'daily_pages', entryId)
+
+  const { error } = await supabase
+    .from('daily_entries')
+    .delete()
+    .eq('id', entryId)
+    .eq('page_id', pageId)
   if (error) throw new Error('Failed to delete entry')
-  revalidatePath(`/daily/${pageId}`)
+  revalidatePath('/', 'layout')
 }
 
-export async function transferDailyToLedger(pageId: string) {
+type TransferResult = { success: true; error?: undefined } | { success?: false; error: string }
+
+async function transferEntriesToLedger(
+  pageId: string,
+  options: {
+    pageTable: 'daily_pages' | 'daybook_pages'
+  }
+): Promise<TransferResult> {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error('Unauthorized')
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) return { error: 'Unauthorized' }
 
-  const { data: page } = await supabase.from('daily_pages').select('*').eq('id', pageId).single()
-  if (!page || page.is_transferred) throw new Error('Invalid or already transferred page')
+  const { error } = await supabase.rpc('transfer_page_to_ledger', {
+    p_page_table: options.pageTable,
+    p_page_id: pageId,
+  })
 
-  const { data: entries } = await supabase
-    .from('daily_entries')
-    .select('*')
-    .eq('page_id', pageId)
-    .order('created_at', { ascending: true })
-    
-  if (!entries || entries.length === 0) throw new Error('No entries to transfer')
-
-  const ledgerPayload = entries.map(e => ({
-    account_id: e.account_id,
-    debit: e.debit,
-    credit: e.credit,
-    page_no: page.page_no.toString(),
-    detail: e.detail,
-    reference: e.reference,
-    entry_date: page.work_date,
-    created_at: e.created_at
-  }))
-
-  const { error: insertError } = await supabase.from('ledger_entries').insert(ledgerPayload)
-  if (insertError) throw new Error('Failed to transfer to ledger')
-
-  await supabase.from('daily_pages').update({ is_transferred: true }).eq('id', pageId)
+  if (error) {
+    console.error(`Error transferring ${options.pageTable}:`, error)
+    return { error: error.message || 'Failed to transfer to ledger' }
+  }
 
   // This single line forces Next.js to refresh all data across the whole app
   revalidatePath('/', 'layout')
+  return { success: true }
+}
+
+export async function transferDailyToLedger(pageId: string): Promise<TransferResult> {
+  return transferEntriesToLedger(pageId, {
+    pageTable: 'daily_pages',
+  })
 }
 
 export async function updateDailyEntry(entryId: string, pageId: string, formData: FormData) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
-  const type = formData.get('type') as string
-  const amount = parseFloat(formData.get('amount') as string) || 0
+
+  await assertEntryPageOpen(supabase, 'daily_entries', 'daily_pages', entryId)
+  const { accountId, type, amount, detail, reference } = parseEntryForm(formData)
   const isDebit = type === 'Debit'
 
   const { error } = await supabase.from('daily_entries').update({
-    account_id: formData.get('account_id') as string,
-    detail: (formData.get('detail') as string) || null,
-    reference: (formData.get('reference') as string) || null,
+    account_id: accountId,
+    detail,
+    reference,
     debit: isDebit ? amount : 0,
     credit: isDebit ? 0 : amount
   }).eq('id', entryId)
 
   if (error) throw new Error('Failed to update entry')
-  revalidatePath(`/daily/${pageId}`)
+  revalidatePath('/', 'layout')
 }
 
-export async function deleteDailyPage(pageId: string) {
+async function deleteWorkPage(
+  pageId: string,
+  options: {
+    pageTable: 'daily_pages' | 'daybook_pages'
+    transferredMessage: string
+    revalidateTarget: string
+  }
+) {
   try {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { error: 'Unauthorized' }
 
-    // Double-check if the page is transferred just to be safe
-    const { data: page } = await supabase.from('daily_pages').select('is_transferred').eq('id', pageId).single()
-    if (page?.is_transferred) {
-      return { error: 'Cannot delete a page that has already been transferred to the ledger.' }
-    }
-
-    // Delete entries first
-    await supabase.from('daily_entries').delete().eq('page_id', pageId)
-
-    // Delete the page
-    const { error } = await supabase.from('daily_pages').delete().eq('id', pageId)
+    const { error } = await supabase.rpc('delete_work_page', {
+      p_page_table: options.pageTable,
+      p_page_id: pageId,
+    })
 
     if (error) {
       console.error('Database Error:', error)
+      if (error.message?.includes('transferred')) {
+        return { error: options.transferredMessage }
+      }
+      if (error.message?.includes('Page not found')) {
+        return { error: 'Page not found' }
+      }
       return { error: 'Failed to delete the page.' }
     }
 
-    revalidatePath('/daily')
+    revalidatePath(options.revalidateTarget)
     return { success: true }
   } catch (err) {
     console.error('Unexpected Error:', err)
@@ -594,12 +885,23 @@ export async function deleteDailyPage(pageId: string) {
   }
 }
 
+export async function deleteDailyPage(pageId: string) {
+  return deleteWorkPage(pageId, {
+    pageTable: 'daily_pages',
+    transferredMessage: 'Cannot delete a page that has already been transferred to the ledger.',
+    revalidateTarget: '/daily',
+  })
+}
+
 // --- DAY BOOK ACTIONS ---
 export async function createDaybookPage(formData: FormData) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Unauthorized' }
-  const date = formData.get('date') as string
+  const date = String(formData.get('date') ?? '')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
+    return { error: 'Please choose a valid date.' }
+  }
 
   const { data, error } = await supabase.from('daybook_pages').insert({ work_date: date }).select().single()
 
@@ -614,103 +916,110 @@ export async function addDaybookEntry(pageId: string, formData: FormData) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
-  const type = formData.get('type') as string
-  const amount = parseFloat(formData.get('amount') as string) || 0
+
+  await assertPageOpen(supabase, 'daybook_pages', pageId)
+  const { accountId, type, amount, detail, reference } = parseEntryForm(formData)
   const isDebit = type === 'Debit'
 
   const { error } = await supabase.from('daybook_entries').insert({
     page_id: pageId,
-    account_id: formData.get('account_id') as string,
-    detail: formData.get('detail') as string || null,
-    reference: formData.get('reference') as string || null,
+    account_id: accountId,
+    detail,
+    reference,
     debit: isDebit ? amount : 0,
     credit: isDebit ? 0 : amount
   })
   if (error) throw new Error('Failed to add entry')
-  revalidatePath(`/daybook/${pageId}`)
+  revalidatePath('/', 'layout')
 }
 
 export async function updateDaybookEntry(entryId: string, pageId: string, formData: FormData) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
-  const type = formData.get('type') as string
-  const amount = parseFloat(formData.get('amount') as string) || 0
+
+  await assertEntryPageOpen(supabase, 'daybook_entries', 'daybook_pages', entryId)
+  const { accountId, type, amount, detail, reference } = parseEntryForm(formData)
   const isDebit = type === 'Debit'
 
   const { error } = await supabase.from('daybook_entries').update({
-    account_id: formData.get('account_id') as string,
-    detail: (formData.get('detail') as string) || null,
-    reference: (formData.get('reference') as string) || null,
+    account_id: accountId,
+    detail,
+    reference,
     debit: isDebit ? amount : 0,
     credit: isDebit ? 0 : amount
   }).eq('id', entryId)
 
   if (error) throw new Error('Failed to update entry')
-  revalidatePath(`/daybook/${pageId}`)
+  revalidatePath('/', 'layout')
 }
 
 export async function deleteDaybookEntry(entryId: string, pageId: string) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
-  const { error } = await supabase.from('daybook_entries').delete().eq('id', entryId)
+
+  await assertEntryPageOpen(supabase, 'daybook_entries', 'daybook_pages', entryId)
+
+  const { error } = await supabase
+    .from('daybook_entries')
+    .delete()
+    .eq('id', entryId)
+    .eq('page_id', pageId)
   if (error) throw new Error('Failed to delete entry')
-  revalidatePath(`/daybook/${pageId}`)
+  revalidatePath('/', 'layout')
 }
 
 export async function deleteDaybookPage(pageId: string) {
-  try {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return { error: 'Unauthorized' }
-
-    const { data: page } = await supabase.from('daybook_pages').select('is_transferred').eq('id', pageId).single()
-    if (page?.is_transferred) return { error: 'Cannot delete a transferred page.' }
-
-    await supabase.from('daybook_entries').delete().eq('page_id', pageId)
-    const { error } = await supabase.from('daybook_pages').delete().eq('id', pageId)
-    if (error) return { error: 'Failed to delete the page.' }
-
-    revalidatePath('/daybook')
-    return { success: true }
-  } catch (err) {
-    return { error: 'An unexpected error occurred.' }
-  }
+  return deleteWorkPage(pageId, {
+    pageTable: 'daybook_pages',
+    transferredMessage: 'Cannot delete a transferred page.',
+    revalidateTarget: '/daybook',
+  })
 }
 
-export async function transferDaybookToLedger(pageId: string) {
+export async function transferDaybookToLedger(pageId: string): Promise<TransferResult> {
+  return transferEntriesToLedger(pageId, {
+    pageTable: 'daybook_pages',
+  })
+}
+
+export async function applyYearFilter(years: string[], carry: boolean = false) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
-
-  const { data: page } = await supabase.from('daybook_pages').select('*').eq('id', pageId).single()
-  if (!page || page.is_transferred) throw new Error('Invalid or already transferred page')
-
-  const { data: entries } = await supabase
-    .from('daybook_entries')
-    .select('*')
-    .eq('page_id', pageId)
-    .order('created_at', { ascending: true })
-
-  if (!entries || entries.length === 0) throw new Error('No entries to transfer')
-
-  const ledgerPayload = entries.map(e => ({
-    account_id: e.account_id,
-    debit: e.debit,
-    credit: e.credit,
-    page_no: `DB-${page.page_no}`,
-    detail: e.detail,
-    reference: e.reference,
-    entry_date: page.work_date,
-    created_at: e.created_at
-  }))
-
-  const { error: insertError } = await supabase.from('ledger_entries').insert(ledgerPayload)
-  if (insertError) throw new Error('Failed to transfer to ledger')
-
-  await supabase.from('daybook_pages').update({ is_transferred: true }).eq('id', pageId)
-
-  // This single line forces Next.js to refresh all data across the whole app
+  const clean = years.filter((y) => /^\d{4}$/.test(y))
+  const cookieStore = await cookies()
+  cookieStore.set('selected_year', clean.length === 0 ? 'All' : clean.join(','), { path: '/', maxAge: 60 * 60 * 24 * 365 })
+  // Opening-balance carry-forward only applies to specific years
+  cookieStore.set('carry_forward', carry && clean.length > 0 ? '1' : '0', { path: '/', maxAge: 60 * 60 * 24 * 365 })
   revalidatePath('/', 'layout')
+}
+
+export async function getYearOptions(): Promise<string[]> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('Unauthorized')
+  // Oldest date across transferred ledger entries AND pending Entry Book / Day Book pages
+  const [ledgerRes, dailyRes, daybookRes] = await Promise.all([
+    supabase.from('ledger_entries').select('entry_date').order('entry_date', { ascending: true }).limit(1),
+    supabase.from('daily_pages').select('work_date').order('work_date', { ascending: true }).limit(1),
+    supabase.from('daybook_pages').select('work_date').order('work_date', { ascending: true }).limit(1),
+  ])
+  // Years are financial years (named by the year they start in)
+  const startMonth = await getFiscalStartMonth(supabase)
+  const todayStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Karachi' })
+  const currentYear = fiscalYearOf(todayStr, startMonth)
+  const candidateYears = [
+    ledgerRes.data?.[0]?.entry_date,
+    dailyRes.data?.[0]?.work_date,
+    daybookRes.data?.[0]?.work_date,
+  ]
+    .filter(Boolean)
+    .map((v) => fiscalYearOf(String(v), startMonth))
+    .filter((y) => !Number.isNaN(y))
+  const earliest = candidateYears.length ? Math.min(...candidateYears) : NaN
+  const start = Number.isNaN(earliest) ? currentYear - 1 : Math.min(earliest, currentYear - 1)
+  const end = currentYear + 1
+  return Array.from({ length: end - start + 1 }, (_, i) => String(end - i))
 }

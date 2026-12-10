@@ -42,7 +42,8 @@ export default function SettingsForm({
         onConfirm={() => {
            isConfirmed.current = true
            setShowModal(false)
-           formRef.current?.requestSubmit() 
+           formRef.current?.requestSubmit()
+           isConfirmed.current = false
         }}
         title="Change Password"
         description="Are you sure you want to update your password? You will need to use the new password next time you log in."

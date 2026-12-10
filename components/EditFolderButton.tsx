@@ -3,7 +3,6 @@
 import { useState, useTransition } from 'react'
 import { Pencil, X, AlertCircle, Loader2 } from 'lucide-react'
 import { editFolder } from '@/app/actions'
-import { SubmitButton } from './SubmitButton'
 
 export default function EditFolderButton({ folderId, currentName }: { folderId: string, currentName: string }) {
   const [isOpen, setIsOpen] = useState(false)

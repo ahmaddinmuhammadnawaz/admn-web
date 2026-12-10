@@ -1,31 +1,26 @@
 'use client'
 
 import { useState, useRef, useTransition } from 'react'
-import { Download, Upload, Database, Loader2, X, AlertTriangle, Trash2 } from 'lucide-react'
+import { Download, Upload, Database, Loader2, X, AlertTriangle } from 'lucide-react'
 import { AlertModal } from '@/components/AlertModal'
-import { ConfirmModal } from '@/components/ConfirmModal'
-import { exportData, deleteAllData } from '@/app/actions'
-import { useRouter } from 'next/navigation'
+import { exportData } from '@/app/actions'
 
-export default function DataManagementClient({ 
-  importAction 
-}: { 
-  importAction: (formData: FormData) => void 
+export default function DataManagementClient({
+  importAction
+}: {
+  importAction: (formData: FormData) => void
 }) {
-  const router = useRouter()
   const [isExporting, startExport] = useTransition()
   const [isImporting, startImport] = useTransition()
-  const [isDeletingAll, startDeletingAll] = useTransition()
-  
+
   const [showAlert, setShowAlert] = useState(false)
   const [alertInfo, setAlertInfo] = useState({ title: '', message: '' })
 
   const [showImportModal, setShowImportModal] = useState(false)
-  const [showWipeModal, setShowWipeModal] = useState(false)
-  
+
   const importFormRef = useRef<HTMLFormElement>(null)
   const [fileName, setFileName] = useState('')
-  
+
   const [importMode, setImportMode] = useState('merge')
   const [confirmWord, setConfirmWord] = useState('')
 
@@ -57,7 +52,7 @@ export default function DataManagementClient({
         } else {
           triggerDownload()
         }
-      } catch (serverError) {
+      } catch {
         setAlertInfo({ title: "Export Failed", message: "An error occurred while gathering your data from the server. Please try again." })
         setShowAlert(true)
       }
@@ -66,30 +61,17 @@ export default function DataManagementClient({
 
   const handleConfirmImport = () => {
     if (importMode === 'replace' && confirmWord !== 'REPLACE') return
-    
+
     if (importFormRef.current) {
       const formData = new FormData(importFormRef.current)
       formData.append('importMode', importMode)
-      
+
       startImport(async () => {
         await importAction(formData)
         setShowImportModal(false)
         setConfirmWord('')
       })
     }
-  }
-
-  const handleConfirmWipe = () => {
-    startDeletingAll(async () => {
-      const result = await deleteAllData()
-      if (result.error) {
-        setAlertInfo({ title: "Deletion Failed", message: result.error })
-        setShowAlert(true)
-      } else {
-        setShowWipeModal(false)
-        router.push('/?success=All data has been successfully deleted')
-      }
-    })
   }
 
   return (
@@ -101,14 +83,14 @@ export default function DataManagementClient({
           </div>
           <h2 className="text-lg sm:text-xl font-bold text-gray-900">Data Backup & Restore</h2>
         </div>
-        
+
         <div className="flex flex-col gap-6">
           <div className="bg-[#F7F8FA] p-5 rounded-xl border border-[#E5E7EB]">
             <h3 className="font-bold text-gray-900 mb-1">Export Backup</h3>
-            <p className="text-sm text-gray-500 mb-4">Download a complete, highly optimized local copy of all your accounts and ledger entries.</p>
+            <p className="text-sm text-gray-500 mb-4">Download a complete, highly optimized local copy of all your accounts and ledger entries. Account picture files are not inside this file; they stay in Supabase Storage.</p>
             <button
               onClick={handleExport}
-              disabled={isExporting || isImporting || isDeletingAll}
+              disabled={isExporting || isImporting}
               className="bg-[#131924] text-white font-bold py-3.5 px-6 rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.1)] hover:shadow-[0_6px_16px_rgba(0,0,0,0.15)] hover:bg-[#232B38] hover:-translate-y-0.5 active:scale-[0.98] active:translate-y-0 transition-all flex items-center justify-center gap-2 w-full sm:w-auto disabled:opacity-70 disabled:cursor-not-allowed"
             >
               {isExporting ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} strokeWidth={2.5} />}
@@ -119,15 +101,15 @@ export default function DataManagementClient({
           <div className="bg-[#F7F8FA] p-5 rounded-xl border border-[#E5E7EB]">
             <h3 className="font-bold text-gray-900 mb-1">Restore from Backup</h3>
             <p className="text-sm text-gray-500 mb-4">Upload a previously downloaded <code className="bg-gray-200 px-1 rounded">.json</code> backup file to restore your data.</p>
-            
+
             <form ref={importFormRef} className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
-                <input 
-                  type="file" 
-                  name="backupFile" 
-                  accept=".json" 
+                <input
+                  type="file"
+                  name="backupFile"
+                  accept=".json"
                   required
-                  disabled={isImporting || isExporting || isDeletingAll}
+                  disabled={isImporting || isExporting}
                   onChange={(e) => setFileName(e.target.files?.[0]?.name || '')}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10 disabled:cursor-not-allowed"
                 />
@@ -138,10 +120,10 @@ export default function DataManagementClient({
                   </span>
                 </div>
               </div>
-              
-              <button 
+
+              <button
                 type="button"
-                disabled={isImporting || isExporting || isDeletingAll}
+                disabled={isImporting || isExporting}
                 onClick={() => {
                   if (!fileName) {
                     setAlertInfo({ title: "Action Required", message: "Please tap to select a backup file first." })
@@ -155,12 +137,10 @@ export default function DataManagementClient({
                 className="bg-[#131924] text-white font-bold py-3 px-6 rounded-xl hover:bg-gray-800 active:scale-[0.98] transition-all shrink-0 disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {isImporting && <Loader2 size={18} className="animate-spin" />}
-                {isImporting ? 'Opening...' : 'Restore Data'}
+                {isImporting ? 'Restoring...' : 'Restore Data'}
               </button>
             </form>
           </div>
-
-
         </div>
       </div>
 
@@ -170,7 +150,7 @@ export default function DataManagementClient({
       {showImportModal && (
         <div className="fixed inset-0 z-50 bg-[#131924]/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl sm:rounded-3xl w-full max-w-lg shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-[#E5E7EB] overflow-hidden flex flex-col max-h-[90vh]">
-            
+
             <div className="flex items-center justify-between p-5 border-b border-[#E5E7EB] shrink-0">
               <h2 className="text-lg font-bold text-[#131924]">How to Restore Data?</h2>
               <button onClick={() => setShowImportModal(false)} className="text-[#9CA3AF] hover:text-[#131924] transition-colors p-1">
@@ -203,6 +183,9 @@ export default function DataManagementClient({
 
               {importMode === 'replace' && (
                 <div className="mt-2 p-4 bg-red-50 rounded-xl border border-red-100 animate-in fade-in zoom-in-95 duration-200">
+                  <p className="text-sm font-semibold text-red-700 mb-2">
+                    Replace cannot be undone. Create a backup first.
+                  </p>
                   <label className="block text-sm font-medium text-red-800 mb-2">
                     Type <span className="font-bold select-all text-red-900">REPLACE</span> to confirm data deletion
                   </label>
@@ -231,19 +214,6 @@ export default function DataManagementClient({
           </div>
         </div>
       )}
-
-      {/* FACTORY RESET / WIPE ALL MODAL */}
-      <ConfirmModal
-        isOpen={showWipeModal}
-        onClose={() => setShowWipeModal(false)}
-        onConfirm={handleConfirmWipe}
-        title="Wipe All Data"
-        description="Are you absolutely sure you want to delete everything? ALL accounts, folders, and entries across the entire application will be erased permanently."
-        confirmText="Yes, Delete Everything"
-        isDestructive={true}
-        requireWord="WIPE DATA"
-        isLoading={isDeletingAll}
-      />
     </>
   )
 }

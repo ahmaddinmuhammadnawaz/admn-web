@@ -23,7 +23,11 @@ export default function ManageFolderAccounts({ folderId, allAccounts }: { folder
 
   const handleSave = () => {
     startTransition(async () => {
-      await manageFolderAccounts(folderId, Array.from(selectedIds))
+      const result = await manageFolderAccounts(folderId, Array.from(selectedIds))
+      if (result?.error) {
+        alert(result.error)
+        return
+      }
       setIsOpen(false)
     })
   }

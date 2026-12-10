@@ -1,8 +1,9 @@
 import { createClient } from '@/utils/supabase/server'
 import Link from 'next/link'
 import { ArrowLeft, Receipt } from 'lucide-react'
-import BackButton from '@/components/BackButton'
 import PrintButton from '@/components/PrintButton'
+import { getYearFilter } from '@/utils/year-filter'
+import YearFilter from '@/components/YearFilter'
 
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ source?: string }> }) {
   const { source } = await searchParams
@@ -16,10 +17,11 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
   // Query the new SQL View directly. This is extremely fast because 
   // the database does the math, and Next.js only downloads the final summaries.
-  const { data: summaries, error } = await supabase
-    .from('account_outstanding_summaries')
-    .select('*')
-    .order('name', { ascending: true })
+  const { years, carry, startMonth, label: yearLabel } = await getYearFilter()
+  const { data: summaries, error } = await supabase.rpc(
+    'get_outstanding_summaries',
+    years ? { p_years: years, ...(carry ? { p_carry: true } : {}) } : {}
+  )
 
   if (error) {
     return <div className="p-8 text-red-600">Error loading history summary.</div>
@@ -29,7 +31,9 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   let totalCredit = 0
 
   // Only loop through the aggregated rows (e.g., 50 accounts instead of 5,000 entries)
-  const summaryList = summaries || []
+  const summaryList = [...(summaries || [])].sort((a: any, b: any) =>
+    String(a.name).localeCompare(String(b.name))
+  )
   summaryList.forEach(summary => {
     // FIX: Base outstanding totals on the net balance, not lifetime volume
     const bal = Number(summary.balance) || 0
@@ -85,6 +89,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       {/* Print toolbar */}
       <div className="no-print bg-white border-b border-[#E5E7EB]">
         <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-2.5 flex items-center justify-end gap-2">
+          <YearFilter selected={years} carry={carry} startMonth={startMonth} />
           <PrintButton label="Print" />
         </div>
       </div>
@@ -92,7 +97,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       {/* Print-only header */}
       <div className="print-only px-4 sm:px-6 pt-6 max-w-5xl mx-auto w-full">
         <h1 className="text-2xl font-extrabold mb-3">Ahmad Din Muhammad Nawaz Commission Shop</h1>
-        <h1 className="text-xl font-bold mb-1">Outstanding</h1>
+        <h1 className="text-xl font-bold mb-1">Outstanding ({yearLabel})</h1>
         <p className="text-sm text-gray-600 mb-4">
           Total Debit: {formattedTotalDebit} &nbsp;|&nbsp; Total Credit: {formattedTotalCredit}
         </p>
@@ -116,6 +121,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                 <thead>
                 <tr className="bg-[#F7F8FA] border-b border-[#E5E7EB] text-[#6B7280] text-[11px] sm:text-xs uppercase tracking-wider divide-x divide-[#E5E7EB]">
                     <th className="px-5 py-4 font-semibold w-[40%]">Name</th>
+                    {carry && <th className="px-5 py-4 font-semibold text-right">Opening</th>}
                     <th className="px-5 py-4 font-semibold text-right w-[20%]">Total Debit</th>
                     <th className="px-5 py-4 font-semibold text-right w-[20%]">Total Credit</th>
                     <th className="px-5 py-4 font-semibold text-right w-[20%]">Current Balance</th>
@@ -126,6 +132,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     const bal = Number(summary.balance) || 0
                     const debit = Number(summary.total_debit) || 0
                     const credit = Number(summary.total_credit) || 0
+                    const opening = Number(summary.opening) || 0
+                    const formattedOpening = opening === 0 ? '' : `${opening > 0 ? 'Debit ' : 'Credit '}${pkrFormatter.format(Math.abs(opening))}`
                     
                     const formattedDebit = debit > 0 ? pkrFormatter.format(debit) : ''
                     const formattedCredit = credit > 0 ? pkrFormatter.format(credit) : ''
@@ -139,6 +147,11 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                         <td className="px-5 py-4 text-sm font-bold text-[#131924] whitespace-nowrap">
                           {summary.name}
                         </td>
+                        {carry && (
+                          <td className="px-5 py-4 text-sm text-right font-semibold text-gray-600 tnum whitespace-nowrap">
+                            {formattedOpening}
+                          </td>
+                        )}
                         <td className="px-5 py-4 text-sm text-right font-bold text-[#DC2626] tnum whitespace-nowrap">
                           {formattedDebit}
                         </td>

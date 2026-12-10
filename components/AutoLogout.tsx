@@ -54,7 +54,7 @@ export function AutoLogout() {
         window.removeEventListener(event, handleActivity)
       })
     }
-  }, [pathname])
+  }, [pathname, TIMEOUT_MS])
 
   return null // This component runs purely in the background
 }

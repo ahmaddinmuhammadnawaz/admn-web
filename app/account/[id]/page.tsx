@@ -1,15 +1,19 @@
 import { createClient } from '@/utils/supabase/server'
-import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import LedgerClient from './LedgerClient'
-import { toggleAccountStatus, deleteAccount } from '@/app/actions'
+import { deleteAccount } from '@/app/actions'
+import { isAccountSettled } from '@/utils/account'
 import DeleteAccountButton from './DeleteAccountButton'
-import { ArrowLeft, Plus, User, Phone, MapPin, Handshake, Pencil, IdCard, Wheat, StickyNote } from 'lucide-react'
+import { ArrowLeft, User, Phone, MapPin, Handshake, Pencil, IdCard, Wheat, StickyNote } from 'lucide-react'
 import BackButton from '@/components/BackButton'
 import ToggleStatusButton from './ToggleStatusButton'
 import DateRangeFilter from '@/components/DateRangeFilter'
 import PrintButton from '@/components/PrintButton'
+import AccountDocumentsSection from '@/components/AccountDocumentsSection'
+import { getYearFilter } from '@/utils/year-filter'
+import { fiscalYearLabel } from '@/utils/fiscal'
+import YearFilter from '@/components/YearFilter'
 
 export default async function AccountLedger({
   params,
@@ -19,86 +23,129 @@ export default async function AccountLedger({
   searchParams: Promise<{ from?: string; to?: string; page?: string; q?: string; type?: string }>
 }) {
   const { id } = await params
-  const { from, to, page = '1', q = '', type = 'All' } = await searchParams
+  const { from: rawFrom, to: rawTo, page = '1', q = '', type: rawType = 'All' } = await searchParams
   const supabase = await createClient()
 
-  // 1. Safely decode the cookie to handle commas correctly
-  const cookieStore = await cookies()
-  const rawYear = cookieStore.get('selected_year')?.value
-  const selectedYear = rawYear ? decodeURIComponent(rawYear) : new Date().getFullYear().toString()
+  // Selected financial year(s) from the cookie (null = All time)
+  const { years, carry, startMonth, label: yearLabel } = await getYearFilter()
 
-  // Fetch account details...
-  const { data: account, error: accountError } = await supabase
-    .from('accounts')
-    .select('*')
-    .eq('id', id)
-    .single()
-
-  if (accountError || !account) notFound()
-
-    // Count ALL entries for this account (not affected by year/date filters)
-const countFor = (table: string) =>
-  supabase
-    .from(table)
-    .select('id', { count: 'exact', head: true })
-    .eq('account_id', id)
-
-const [ledgerRes, dailyRes, daybookRes] = await Promise.all([
-  countFor('ledger_entries'),
-  countFor('daily_entries'),
-  countFor('daybook_entries'),
-])
-
-// If any count fails, treat it as "unknown" so we show the strongest warning
-const countsUnknown = Boolean(ledgerRes.error || dailyRes.error || daybookRes.error)
-const entryCounts = {
-  ledger: ledgerRes.count ?? 0,
-  daily: dailyRes.count ?? 0,
-  daybook: daybookRes.count ?? 0,
-}
-
+  const currentPage = Math.max(1, parseInt(page, 10) || 1)
+  const validType = rawType === 'All' || rawType === 'Debit' || rawType === 'Credit' ? rawType : 'All'
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/
+  let from = rawFrom && datePattern.test(rawFrom) ? rawFrom : undefined
+  let to = rawTo && datePattern.test(rawTo) ? rawTo : undefined
+  if (from && to && from > to) {
+    ;[from, to] = [to, from]
+  }
   const hasDateRange = Boolean(from || to)
 
-  // 2. Pagination & Search calculations
-  const PAGE_SIZE = 100;
-  const currentPage = parseInt(page, 10) || 1;
-  const pageOffset = (currentPage - 1) * PAGE_SIZE; 
-  
+  // Pagination & Search calculations
+  const PAGE_SIZE = 100
+  const pageOffset = (currentPage - 1) * PAGE_SIZE
+
   // FIX: Build parameters object dynamically to strip out nulls
   const rpcParams: any = {
     p_account_id: id,
     p_limit: PAGE_SIZE + 1,
     p_offset: pageOffset,
-    p_type: type
+    p_type: validType
   }
   if (from) rpcParams.p_from_date = from
   if (to) rpcParams.p_to_date = to
-  if (q) rpcParams.p_search = q
+  if (q.trim()) rpcParams.p_search = q.trim().replace(/[\\%_]/g, '\\$&') // escape LIKE wildcards
+  if (years) rpcParams.p_years = years
+  if (years && carry) rpcParams.p_carry = true
 
-  // Fetch one extra row (+1) to accurately check if a next page exists
-  const { data: rawEntries, error: entriesError } = await supabase
-    .rpc('get_ledger_with_balances', rpcParams)
+  // Count ALL entries for this account (not affected by year/date filters)
+  const countFor = (table: string) =>
+    supabase
+      .from(table)
+      .select('id', { count: 'exact', head: true })
+      .eq('account_id', id)
 
-  if (entriesError || !rawEntries) {
-    console.error(entriesError); // Prints to VS Code terminal
-    return <div className="p-8 text-red-600">Error loading ledger entries: {entriesError?.message}</div>
+  const [
+    { data: account, error: accountError },
+    ledgerRes,
+    dailyRes,
+    daybookRes,
+    { data: rawEntries, error: entriesError },
+    { data: latestBalanceRows, error: latestBalanceError },
+    { data: openingRaw, error: openingError },
+    overallBalanceRes,
+  ] = await Promise.all([
+    supabase.from('accounts').select('*').eq('id', id).single(),
+    countFor('ledger_entries'),
+    countFor('daily_entries'),
+    countFor('daybook_entries'),
+    supabase.rpc('get_ledger_with_balances', rpcParams),
+    supabase.rpc('get_ledger_with_balances', {
+      p_account_id: id,
+      p_limit: 1,
+      p_offset: 0,
+      p_type: 'All',
+      ...(years ? { p_years: years } : {}),
+      ...(years && carry ? { p_carry: true } : {}),
+    }),
+    supabase.rpc('get_account_opening_balance', {
+      p_account_id: id,
+      ...(years ? { p_years: years } : {}),
+      ...(years && carry ? { p_carry: true } : {}),
+    }),
+    years
+      ? supabase.rpc('get_ledger_with_balances', {
+        p_account_id: id,
+        p_limit: 1,
+        p_offset: 0,
+        p_type: 'All',
+      })
+      : Promise.resolve({ data: null, error: null }),
+  ])
+
+  if (accountError || !account) notFound()
+
+  // If any count fails, treat it as "unknown" so we show the strongest warning
+  const countsUnknown = Boolean(ledgerRes.error || dailyRes.error || daybookRes.error)
+  const entryCounts = {
+    ledger: ledgerRes.count ?? 0,
+    daily: dailyRes.count ?? 0,
+    daybook: daybookRes.count ?? 0,
   }
 
-  const hasNextPage = rawEntries.length > PAGE_SIZE;
-  
+  const ledgerError = entriesError || latestBalanceError || openingError
+  if (ledgerError || !rawEntries) {
+    console.error(ledgerError); // Prints to VS Code terminal
+    return <div className="p-8 text-red-600">Error loading ledger entries: {ledgerError?.message}</div>
+  }
+
+  const hasNextPage = rawEntries.length > PAGE_SIZE
+
   // Convert running_balance to camelCase and cast to Number
   const processedEntries = rawEntries.slice(0, PAGE_SIZE).map((entry: any) => ({
     ...entry,
     runningBalance: Number(entry.running_balance) || 0
-  }));
+  }))
 
-  // Extract the most recent balance to show in the header
-  const currentBalance = processedEntries.length > 0 
-    ? processedEntries[0].runningBalance 
-    : 0;
+  // Balance for the selected year(s) only; independent of pagination and date range
+  // Opening balance (only non-zero when "carry forward" is on for specific years)
+  const openingBalance = Number(openingRaw) || 0
+  // No entries in the selected year -> the balance is just the opening balance
+  const currentBalance =
+    latestBalanceRows && latestBalanceRows.length > 0
+      ? Number(latestBalanceRows[0].running_balance) || 0
+      : openingBalance
+  // Show the opening row only on the oldest page of an unfiltered list
+  const showOpening = carry && openingBalance !== 0 && !hasNextPage && !q.trim() && validType === 'All' && !hasDateRange
+  const openingYear = years ? fiscalYearLabel(Math.min(...years), startMonth) : null
 
-  const toggleStatus = toggleAccountStatus.bind(null, account.id, account.status)
-  const deleteAction = deleteAccount.bind(null, account.id) 
+  const overallBalance = years
+    ? overallBalanceRes.error
+      ? null
+      : overallBalanceRes.data && overallBalanceRes.data.length > 0
+        ? Number(overallBalanceRes.data[0].running_balance) || 0
+        : 0
+    : currentBalance
+
+  const deleteAction = deleteAccount.bind(null, account.id)
 
   return (
     <main className="bg-[#F7F8FA] min-h-screen flex flex-col">
@@ -126,9 +173,11 @@ const entryCounts = {
               </Link>
               <div className="w-px h-4 bg-white/20 hidden sm:block" />
 
-              <form action={toggleStatus}>
-                <ToggleStatusButton currentStatus={account.status} />
-              </form>
+              <ToggleStatusButton
+                accountId={account.id}
+                currentStatus={account.status}
+                balance={overallBalance}
+              />
               <div className="w-px h-4 bg-white/20" />
               <form action={deleteAction}>
                 <DeleteAccountButton counts={entryCounts} countsUnknown={countsUnknown} />
@@ -174,11 +223,11 @@ const entryCounts = {
                   </p>
                 )}
                 {account.note && (
-                <div className="mt-4 flex items-start gap-2.5 text-sm text-white/80 bg-white/10 p-3.5 rounded-xl border border-white/10 w-full max-w-xl">
-                  <StickyNote size={18} strokeWidth={2} className="shrink-0 mt-0.5 text-white/60" />
-                  <p className="leading-relaxed whitespace-pre-wrap">{account.note}</p>
-                </div>
-              )}
+                  <div className="mt-4 flex items-start gap-2.5 text-sm text-white/80 bg-white/10 p-3.5 rounded-xl border border-white/10 w-full max-w-xl">
+                    <StickyNote size={18} strokeWidth={2} className="shrink-0 mt-0.5 text-white/60" />
+                    <p className="leading-relaxed whitespace-pre-wrap">{account.note}</p>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -187,9 +236,8 @@ const entryCounts = {
                 <p className="text-white/50 text-[11px] uppercase tracking-wider mb-0.5">
                   Current Balance
                 </p>
-                <p className={`text-xl sm:text-2xl font-bold tnum whitespace-nowrap ${
-                  currentBalance < 0 ? 'text-[#6EE7A8]' : currentBalance > 0 ? 'text-[#FCA5A5]' : 'text-white'
-                }`}>
+                <p className={`text-xl sm:text-2xl font-bold tnum whitespace-nowrap ${currentBalance < 0 ? 'text-[#6EE7A8]' : currentBalance > 0 ? 'text-[#FCA5A5]' : 'text-white'
+                  }`}>
                   {currentBalance === 0
                     ? '0'
                     : currentBalance > 0
@@ -204,10 +252,12 @@ const entryCounts = {
       </div>
 
       {/* Filter + Print toolbar — compact single row, its own light strip */}
+      <AccountDocumentsSection accountId={account.id} />
       <div className="no-print bg-white border-b border-[#E5E7EB]">
         <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-2.5 flex items-center gap-2">
+          <YearFilter selected={years} carry={carry} startMonth={startMonth} />
           <DateRangeFilter initialFrom={from} initialTo={to} />
-          <PrintButton label="Print" />
+          <PrintButton label="Print" printTitle={account.name + ' - Ledger'} />
         </div>
       </div>
 
@@ -219,22 +269,31 @@ const entryCounts = {
           {account.area ? `${account.area} · ` : ''}{account.phone || ''}
         </p>
         <p className="text-sm text-gray-600 mb-1">
-          {hasDateRange ? `Period: ${from || 'Start'} to ${to || 'Today'}` : `Year: ${selectedYear}`}
+          {`Financial year: ${yearLabel}`}{hasDateRange ? ` · Period: ${from || 'Start'} to ${to || 'Today'}` : ''}
         </p>
+        {(q.trim() || validType !== 'All') && (
+          <p className="text-sm text-gray-600 mb-1">
+            {`Filtered: ${[
+              q.trim() ? `search "${q.trim()}"` : '',
+              validType !== 'All' ? `${validType} entries only` : '',
+            ].filter(Boolean).join(' · ')}`}
+          </p>
+        )}
         <p className="text-sm font-bold text-gray-900 mb-4">
           Balance: {currentBalance === 0 ? '0' : currentBalance > 0
             ? `Debit ${new Intl.NumberFormat('en-PK').format(currentBalance)}`
             : `Credit ${new Intl.NumberFormat('en-PK').format(Math.abs(currentBalance))}`}
+          {(q.trim() || validType !== 'All') ? ' (account total, not only the rows shown)' : ''}
         </p>
         <p className="text-xs text-gray-400 mb-4">Generated {new Date().toLocaleDateString('en-GB')}</p>
       </div>
 
-      <LedgerClient 
-        initialEntries={processedEntries} 
-        currentPage={currentPage} 
+      <LedgerClient
+        initialEntries={processedEntries}
+        currentPage={currentPage}
         hasNextPage={hasNextPage}
-        accountId={account.id}
-        accountStatus={account.status}
+        openingBalance={showOpening ? openingBalance : 0}
+        openingYear={openingYear}
       />
     </main>
   )

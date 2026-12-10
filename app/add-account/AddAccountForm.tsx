@@ -1,26 +1,55 @@
 'use client'
 
-import { useTransition } from 'react'
+import { useState, useTransition, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2 } from 'lucide-react'
+import { Loader2, AlertCircle } from 'lucide-react'
 import { addaccount } from '@/app/actions'
 
 export default function AddAccountForm({ folders }: { folders: any[] }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  const handleSubmit = (formData: FormData) => {
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (isPending) return
+
+    setErrorMsg(null)
+    const formData = new FormData(e.currentTarget)
+
     startTransition(async () => {
-      // Call the server action directly
-      const newAccountId = await addaccount(formData)
-      
-      // Replace the current history entry so the user can't swipe back into the form
-      router.replace(`/account/${newAccountId}`)
+      try {
+        // Call the server action directly
+        const newAccountId = await addaccount(formData)
+
+        if (!newAccountId) {
+          setErrorMsg('Failed to create account. No account ID was returned.')
+          return
+        }
+
+        // Replace the current history entry so the user can't swipe back into the form
+        router.replace(`/account/${newAccountId}`)
+      } catch (error) {
+        console.error('Error adding account:', error)
+        const message =
+          error instanceof Error &&
+          error.message &&
+          !error.message.includes('Server Components render')
+            ? error.message
+            : 'Failed to save account. Please try again.'
+        setErrorMsg(message)
+      }
     })
   }
 
   return (
-    <form action={handleSubmit} className="flex flex-col gap-5">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      {errorMsg && (
+        <div className="p-3.5 bg-red-50 text-red-700 rounded-xl text-sm font-medium flex items-start gap-2.5 border border-red-100">
+          <AlertCircle size={18} className="shrink-0 mt-0.5 text-red-600" />
+          <p>{errorMsg}</p>
+        </div>
+      )}
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Name *</label>
         <input 

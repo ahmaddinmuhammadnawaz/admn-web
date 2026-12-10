@@ -1,10 +1,21 @@
 'use client'
 
-import { useTransition, useRef, useState, useEffect } from 'react'
+import { useTransition, useRef, useState, useEffect, type FormEvent } from 'react'
 import { addDaybookEntry, deleteDaybookEntry, updateDaybookEntry } from '@/app/actions'
 import { Loader2, Trash2, Pencil, X, ExternalLink } from 'lucide-react'
 import { ConfirmModal } from '@/components/ConfirmModal'
+import { AlertModal } from '@/components/AlertModal'
 import Link from 'next/link'
+
+function isNextRedirectError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'digest' in error &&
+    typeof (error as { digest?: unknown }).digest === 'string' &&
+    (error as { digest: string }).digest.startsWith('NEXT_REDIRECT')
+  )
+}
 
 export default function DaybookEntryClient({ page, entries, accounts }: { page: any, entries: any[], accounts: any[] }) {
   const formRef = useRef<HTMLFormElement>(null)
@@ -16,6 +27,11 @@ export default function DaybookEntryClient({ page, entries, accounts }: { page: 
   const [deleteModal, setDeleteModal] = useState<{isOpen: boolean, entryId: string | null}>({
     isOpen: false,
     entryId: null
+  })
+  const [errorModal, setErrorModal] = useState<{isOpen: boolean, title: string, message: string}>({
+    isOpen: false,
+    title: '',
+    message: ''
   })
 
   // --- CUSTOM ACCOUNT SEARCH STATE ---
@@ -40,7 +56,7 @@ export default function DaybookEntryClient({ page, entries, accounts }: { page: 
     if (editingEntry) {
       setSelectedAccountId(editingEntry.account_id)
       const acc = accounts.find(a => a.id === editingEntry.account_id)
-      setAccountSearch(acc ? `${acc.name} ${acc.area ? `(${acc.area})` : ''}` : '')
+      setAccountSearch(acc ? `${acc.name} ${acc.area ? `(${acc.area})` : ''}` : (editingEntry.accounts?.name ?? ''))
     } else {
       setSelectedAccountId('')
       setAccountSearch('')
@@ -59,6 +75,7 @@ export default function DaybookEntryClient({ page, entries, accounts }: { page: 
       try {
         await deleteDaybookEntry(deleteModal.entryId, page.id)
       } catch (error) {
+        if (isNextRedirectError(error)) throw error
         console.error("Failed to delete entry:", error)
         alert("Failed to delete the entry. Please try again.")
       } finally {
@@ -93,27 +110,53 @@ export default function DaybookEntryClient({ page, entries, accounts }: { page: 
   const totalCredit = entries.reduce((sum, e) => sum + Number(e.credit), 0)
   const pkrFormatter = new Intl.NumberFormat('en-PK')
 
-  const handleSubmit = (formData: FormData) => {
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (isPending) return
+
     if (!selectedAccountId) {
-      alert('Please select a valid account from the dropdown list.')
+      setErrorModal({
+        isOpen: true,
+        title: 'Account Required',
+        message: 'Please select a valid account from the dropdown list.'
+      })
       return
     }
 
+    const formData = new FormData(e.currentTarget)
+    const isEditing = Boolean(editingEntry)
+
     startTransition(async () => {
-      if (editingEntry) {
-        await updateDaybookEntry(editingEntry.id, page.id, formData)
-        setEditingEntry(null)
-      } else {
-        await addDaybookEntry(page.id, formData)
-        setIsDebit(true) // Reset toggle after adding
-        formRef.current?.reset()
-        // Clear search box after successful addition
-        setSelectedAccountId('')
-        setAccountSearch('')
+      try {
+        if (editingEntry) {
+          await updateDaybookEntry(editingEntry.id, page.id, formData)
+          setEditingEntry(null)
+        } else {
+          await addDaybookEntry(page.id, formData)
+          setIsDebit(true) // Reset toggle after adding
+          formRef.current?.reset()
+          // Clear search box after successful addition
+          setSelectedAccountId('')
+          setAccountSearch('')
+        }
+        // Reset textarea height after submit
+        const textarea = formRef.current?.querySelector('textarea[name="detail"]') as HTMLTextAreaElement
+        if (textarea) textarea.style.height = '42px'
+      } catch (error) {
+        if (isNextRedirectError(error)) throw error
+        console.error(`Failed to ${isEditing ? 'update' : 'add'} daybook entry:`, error)
+        const message =
+          error instanceof Error &&
+          error.message &&
+          !error.message.includes('Server Components render')
+            ? error.message
+            : `Failed to ${isEditing ? 'update' : 'add'} the entry. Please try again.`
+        setErrorModal({
+          isOpen: true,
+          title: isEditing ? 'Update Failed' : 'Save Failed',
+          message
+        })
       }
-      // Reset textarea height after submit
-      const textarea = formRef.current?.querySelector('textarea[name="detail"]') as HTMLTextAreaElement
-      if (textarea) textarea.style.height = '42px'
     })
   }
 
@@ -135,7 +178,7 @@ export default function DaybookEntryClient({ page, entries, accounts }: { page: 
         <form 
           key={editingEntry ? editingEntry.id : 'new'} 
           ref={formRef} 
-          action={handleSubmit} 
+          onSubmit={handleSubmit} 
           className={`p-5 rounded-2xl shadow-sm border flex flex-col lg:flex-row gap-4 items-start transition-all ${
             editingEntry ? 'bg-amber-50/50 border-amber-200' : 'bg-white border-[#E5E7EB]'
           }`}
@@ -221,7 +264,7 @@ export default function DaybookEntryClient({ page, entries, accounts }: { page: 
             
             <div className="w-[60%]">
               <label className="block text-xs font-bold text-gray-500 mb-1">Amount *</label>
-              <input name="amount" type="number" required min="1" defaultValue={editingEntry ? (editingEntry.debit > 0 ? editingEntry.debit : editingEntry.credit) : ''} className="w-full px-3 py-2.5 rounded-xl border border-[#E5E7EB] focus:ring-1 focus:ring-[#131924] bg-white text-sm font-bold tnum h-[42px]" />
+              <input name="amount" type="number" required min="0.01" step="any" defaultValue={editingEntry ? (editingEntry.debit > 0 ? editingEntry.debit : editingEntry.credit) : ''} className="w-full px-3 py-2.5 rounded-xl border border-[#E5E7EB] focus:ring-1 focus:ring-[#131924] bg-white text-sm font-bold tnum h-[42px]" />
             </div>
           </div>
           
@@ -265,7 +308,7 @@ export default function DaybookEntryClient({ page, entries, accounts }: { page: 
                         <Link 
                           href={`/account/${entry.account_id}`}
                           className="inline-flex items-center gap-1.5 text-gray-900 hover:text-blue-600 transition-colors group/link"
-                          title="Open Account Ledger to Edit"
+                          title="Open this account's ledger"
                         >
                           {entry.accounts.name}
                           <ExternalLink size={14} className="text-gray-400 group-hover/link:text-blue-600 transition-colors" strokeWidth={2.5} />
@@ -337,6 +380,13 @@ export default function DaybookEntryClient({ page, entries, accounts }: { page: 
         confirmText="Delete Entry"
         isDestructive={true}
         isLoading={isDeleting}
+      />
+
+      <AlertModal
+        isOpen={errorModal.isOpen}
+        onClose={() => setErrorModal({ isOpen: false, title: '', message: '' })}
+        title={errorModal.title}
+        message={errorModal.message}
       />
     </div>
   )
