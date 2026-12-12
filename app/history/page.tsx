@@ -1,5 +1,6 @@
 import { createClient } from '@/utils/supabase/server'
 import Link from 'next/link'
+import { Fragment } from 'react'
 import { ArrowLeft, Receipt } from 'lucide-react'
 import PrintButton from '@/components/PrintButton'
 import { getYearFilter } from '@/utils/year-filter'
@@ -34,6 +35,13 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const summaryList = [...(summaries || [])].sort((a: any, b: any) =>
     String(a.name).localeCompare(String(b.name))
   )
+  const { data: deletedRows } = await supabase.from('accounts').select('id').not('deleted_at', 'is', null)
+  const deletedIds = new Set((deletedRows ?? []).map((r: any) => r.id))
+  const orderedList: any[] = [
+    ...summaryList.filter((x: any) => !deletedIds.has(x.account_id)),
+    ...summaryList.filter((x: any) => deletedIds.has(x.account_id)),
+  ]
+  const firstDeletedId = orderedList.find((x: any) => deletedIds.has(x.account_id))?.account_id
   summaryList.forEach(summary => {
     // FIX: Base outstanding totals on the net balance, not lifetime volume
     const bal = Number(summary.balance) || 0
@@ -101,7 +109,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         <p className="text-sm text-gray-600 mb-4">
           Total Debit: {formattedTotalDebit} &nbsp;|&nbsp; Total Credit: {formattedTotalCredit}
         </p>
-        <p className="text-xs text-gray-400 mb-4">Generated {new Date().toLocaleDateString('en-GB')}</p>
+        <p className="text-xs text-gray-400 mb-4">Generated {new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi' })}</p>
       </div>
 
       {/* Main Table Content */}
@@ -109,9 +117,6 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-md overflow-hidden">
         {summaryList.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-24 px-4 text-center text-[#6B7280]">
-            <div className="w-16 h-16 rounded-2xl bg-[#F7F8FA] border border-[#E5E7EB] flex items-center justify-center mb-5">
-                <Receipt size={28} strokeWidth={1.75} />
-            </div>
             <p className="text-lg font-medium text-gray-900 mb-1">No outstanding balances</p>
             <p className="text-sm text-gray-500">When you add entries to accounts, their summaries will appear here.</p>
             </div>
@@ -128,7 +133,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                 </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E7EB]">
-                {summaryList.map((summary) => {
+                {orderedList.map((summary: any) => {
                     const bal = Number(summary.balance) || 0
                     const debit = Number(summary.total_debit) || 0
                     const credit = Number(summary.total_credit) || 0
@@ -143,7 +148,15 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     const balanceColor = bal > 0 ? 'text-[#DC2626]' : bal < 0 ? 'text-[#16A34A]' : 'text-gray-900'
 
                     return (
-                    <tr key={summary.account_id} className="hover:bg-gray-50 transition-colors divide-x divide-[#E5E7EB]">
+                    <Fragment key={summary.account_id}>
+                    {summary.account_id === firstDeletedId && (
+                      <tr className="bg-[#F7F8FA]">
+                        <td colSpan={carry ? 5 : 4} className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+                          Deleted accounts
+                        </td>
+                      </tr>
+                    )}
+                    <tr className="hover:bg-gray-50 transition-colors divide-x divide-[#E5E7EB]">
                         <td className="px-5 py-4 text-sm font-bold text-[#131924] whitespace-nowrap">
                           {summary.name}
                         </td>
@@ -164,6 +177,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                           </span>
                         </td>
                     </tr>
+                    </Fragment>
                     )
                 })}
                 </tbody>

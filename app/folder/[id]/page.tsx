@@ -32,7 +32,7 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
     { data: allAccounts, error: accountsError },
     { data: balances, error: balancesError },
   ] = await Promise.all([
-    supabase.from('accounts').select('id, name, father_name, phone, reference_person, folder_id, area, status').order('name'),
+    supabase.from('accounts').select('id, name, father_name, phone, reference_person, folder_id, area, status').is('deleted_at', null).order('name'),
     supabase.rpc('get_account_balances', rpcParams),
   ])
 

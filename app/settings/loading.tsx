@@ -14,7 +14,7 @@ export default function SettingsLoading() {
       {/* Match the -mt-12 sm:-mt-16 here */}
       <div className="flex-1 p-4 md:p-6 lg:p-8 max-w-2xl mx-auto w-full -mt-12 sm:-mt-16 pb-20">
 
-                {/* Financial Years Card Skeleton */}
+                {/* Financial Year Period Card Skeleton */}
         <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#E5E7EB] shadow-sm p-5 sm:p-8 mb-6 animate-pulse">
           <div className="flex items-center gap-3 mb-6">
             <div className="w-10 h-10 bg-gray-200 rounded-lg"></div>
@@ -27,6 +27,21 @@ export default function SettingsLoading() {
           </div>
         </div>
         
+        {/* Year filter Card Skeleton */}
+        <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#E5E7EB] shadow-sm p-5 sm:p-8 mb-6 animate-pulse">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="w-10 h-10 bg-gray-200 rounded-lg"></div>
+            <div className="h-6 w-36 bg-gray-200 rounded"></div>
+          </div>
+          <div className="h-4 w-44 bg-gray-200 rounded mb-3"></div>
+          <div className="flex flex-wrap gap-3 mb-5">
+            <div className="h-[42px] w-24 bg-gray-100 rounded-xl"></div>
+            <div className="h-[42px] w-20 bg-gray-100 rounded-xl"></div>
+            <div className="h-[42px] w-20 bg-gray-100 rounded-xl"></div>
+          </div>
+          <div className="h-12 w-full bg-gray-300 rounded-xl"></div>
+        </div>
+
         {/* 1. Change Password Card Skeleton */}
         <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#E5E7EB] shadow-sm p-5 sm:p-8 animate-pulse">
           <div className="flex items-center gap-3 mb-6">

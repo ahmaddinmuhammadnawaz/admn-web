@@ -38,15 +38,12 @@ export default function ToggleStatusButton({
     if (cannotClose || isPending) return
     startTransition(async () => {
       try {
-        await toggleAccountStatus(accountId, currentStatus)
+        const res = await toggleAccountStatus(accountId, currentStatus)
         setShowModal(false)
-      } catch (err) {
+        if (res?.error) setErrorMessage(res.error)
+      } catch {
         setShowModal(false)
-        const message =
-          err instanceof Error && err.message && !err.message.includes('Server Components render')
-            ? err.message
-            : 'Failed to update account status. Please try again.'
-        setErrorMessage(message)
+        setErrorMessage('Failed to update account status. Please try again.')
       }
     })
   }
@@ -56,15 +53,15 @@ export default function ToggleStatusButton({
       <button
         type="button"
         onClick={() => {
-          if (cannotClose || isPending) return
-          setShowModal(true)
+          if (isPending) return
+          if (cannotClose) setErrorMessage(UNSETTLED_CLOSE_MESSAGE)
+          else setShowModal(true)
         }}
-        disabled={cannotClose || isPending}
+        disabled={isPending}
         title={cannotClose ? UNSETTLED_CLOSE_MESSAGE : buttonText}
-        aria-disabled={cannotClose || isPending}
         className={`text-sm font-medium transition-colors ${
           cannotClose
-            ? 'text-white/35 cursor-not-allowed'
+            ? 'text-white/35'
             : 'text-white/70 hover:text-white'
         }`}
       >
@@ -88,7 +85,7 @@ export default function ToggleStatusButton({
       <AlertModal
         isOpen={Boolean(errorMessage)}
         onClose={() => setErrorMessage(null)}
-        title="Cannot Update Account"
+        title={cannotClose ? 'Cannot Close Account' : 'Cannot Update Account'}
         message={errorMessage ?? ''}
       />
     </>

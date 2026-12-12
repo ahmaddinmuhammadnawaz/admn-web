@@ -124,7 +124,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <span className={`text-sm font-semibold ${isDestructive(r.action) ? 'text-red-600' : 'text-gray-900'}`}>
                 {r.action}
               </span>
-              <span className="text-xs text-gray-400 tnum">{new Date(r.created_at).toLocaleString('en-GB')}</span>
+              <span className="text-xs text-gray-400 tnum">{new Date(r.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Karachi' })}</span>
             </summary>
             <p className="text-xs text-gray-400 mt-2 truncate">{r.actor}</p>
             <pre className="mt-2 text-xs bg-[#F7F8FA] rounded-xl p-3 overflow-x-auto text-gray-700">

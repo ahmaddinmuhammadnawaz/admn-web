@@ -5,7 +5,6 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { fiscalYearOf, getFiscalStartMonth } from '@/utils/fiscal'
-import { isAccountSettled } from '@/utils/account'
 export async function addaccount(formData: FormData) {
   const supabase = await createClient()
   const folderId = formData.get('folder_id') as string
@@ -35,50 +34,33 @@ export async function addaccount(formData: FormData) {
 
 export async function signOut() {
   const supabase = await createClient()
-  await supabase.auth.signOut()
+  await supabase.auth.signOut({ scope: 'local' })
   redirect('/login')
 }
 
-export async function toggleAccountStatus(accountId: string, currentStatus: string) {
+export async function toggleAccountStatus(
+  accountId: string,
+  currentStatus: string
+): Promise<{ error?: string }> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error('Unauthorized')
+  if (!user) return { error: 'Unauthorized' }
   const newStatus = currentStatus === 'Active' ? 'Closed' : 'Active'
 
-  if (newStatus === 'Closed') {
-    const { data: latestBalanceRows, error: balanceError } = await supabase.rpc('get_ledger_with_balances', {
-      p_account_id: accountId,
-      p_limit: 1,
-      p_offset: 0,
-      p_type: 'All',
-    })
-
-    if (balanceError) {
-      console.error('Error verifying account balance:', balanceError)
-      throw new Error('Failed to verify account balance before closing')
-    }
-
-    const latestBalance =
-      latestBalanceRows && latestBalanceRows.length > 0
-        ? latestBalanceRows[0].running_balance
-        : 0
-
-    if (!isAccountSettled({ balance: latestBalance })) {
-      throw new Error('Unsettled accounts (with remaining debit or credit) cannot be closed.')
-    }
-  }
-
+  // The database enforces the closing rules (migration 015):
+  // all entries transferred to the ledger AND ledger balance = 0.
   const { error } = await supabase
     .from('accounts')
     .update({ status: newStatus })
     .eq('id', accountId)
   if (error) {
     console.error('Error updating status:', error)
-    throw new Error('Failed to update status')
+    return { error: error.code === 'P0001' ? error.message : 'Failed to update status' }
   }
   // Refresh both the specific ledger page and the main dashboard
   revalidatePath(`/account/${accountId}`)
   revalidatePath('/ledger')
+  return {}
 }
 export async function changePassword(formData: FormData) {
   const supabase = await createClient()
@@ -108,30 +90,58 @@ export async function changePassword(formData: FormData) {
   return redirect('/settings?success=Password updated successfully')
 }
 
-export async function deleteAccount(accountId: string) {
+export async function deleteAccount(accountId: string): Promise<{ error: string } | void> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
-
-  const { data: docRows } = await supabase
-    .from('account_documents')
-    .select('storage_path')
-    .eq('account_id', accountId)
-
-  const { error } = await supabase.rpc('delete_account_cascade', {
+  // Soft delete: the account (and all its entries and documents) stays in the database.
+  const { error } = await supabase.rpc('soft_delete_account', {
     p_account_id: accountId,
   })
   if (error) {
     console.error('Error deleting account:', error)
-    throw new Error('Failed to delete account')
+    return { error: error.code === 'P0001' ? error.message : 'Failed to delete account. Please try again.' }
   }
-
-  if (docRows && docRows.length > 0) {
-    await supabase.storage.from('account-documents').remove(docRows.map((d) => d.storage_path))
-  }
-
   revalidatePath('/ledger')
+  revalidatePath('/deleted-accounts')
   redirect('/ledger', 'replace')
+}
+export async function restoreAccount(accountId: string): Promise<{ success?: true; error?: string }> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'You must be logged in to do this.' }
+  const { error } = await supabase.rpc('restore_account', { p_account_id: accountId })
+  if (error) {
+    console.error('Error restoring account:', error)
+    return { error: 'Failed to restore account. Please try again.' }
+  }
+  revalidatePath('/ledger')
+  revalidatePath('/deleted-accounts')
+  revalidatePath(`/account/${accountId}`)
+  return { success: true }
+}
+
+export async function permanentlyDeleteAccount(accountId: string): Promise<{ success?: true; error?: string }> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'You must be logged in to do this.' }
+  // Only a deleted account with ZERO entries can be removed for good (enforced in the database).
+  const { data: paths, error } = await supabase.rpc('permanently_delete_account', {
+    p_account_id: accountId,
+  })
+  if (error) {
+    console.error('Error permanently deleting account:', error)
+    return { error: error.code === 'P0001' ? error.message : 'Failed to delete the account. Please try again.' }
+  }
+  // Remove the picture files (their database rows are already gone).
+  const files = Array.isArray(paths) ? (paths as string[]) : []
+  for (let i = 0; i < files.length; i += 100) {
+    const { error: rmErr } = await supabase.storage.from('account-documents').remove(files.slice(i, i + 100))
+    if (rmErr) console.error('Storage cleanup failed:', rmErr)
+  }
+  revalidatePath('/deleted-accounts')
+  revalidatePath('/ledger')
+  return { success: true }
 }
 
 export async function editaccount(accountId: string, formData: FormData) {
@@ -263,6 +273,7 @@ const BACKUP_SECTIONS: readonly {
         'note',
         'folder_id',
         'status',
+        'deleted_at',
         'created_at',
       ],
     },
@@ -539,6 +550,7 @@ export async function manageFolderAccounts(folderId: string, selectedAccountIds:
       const { error: removeError } = await supabase.from('accounts')
         .update({ folder_id: null })
         .eq('folder_id', folderId)
+        .is('deleted_at', null)
         // Reverted to standard PostgREST syntax for .not()
         .not('id', 'in', `(${selectedAccountIds.join(',')})`)
       if (removeError) {
@@ -559,6 +571,7 @@ export async function manageFolderAccounts(folderId: string, selectedAccountIds:
       const { error: clearError } = await supabase.from('accounts')
         .update({ folder_id: null })
         .eq('folder_id', folderId)
+        .is('deleted_at', null)
       if (clearError) {
         console.error('Error clearing accounts from folder:', clearError)
         return { error: `Failed to update folder accounts: ${clearError.message}` }

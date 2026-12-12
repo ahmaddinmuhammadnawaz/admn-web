@@ -2,14 +2,14 @@ import { createClient } from '@/utils/supabase/server'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import LedgerClient from './LedgerClient'
-import { deleteAccount } from '@/app/actions'
 import { isAccountSettled } from '@/utils/account'
 import DeleteAccountButton from './DeleteAccountButton'
+import RestoreAccountButton from '@/app/deleted-accounts/RestoreAccountButton'
 import { ArrowLeft, User, Phone, MapPin, Handshake, Pencil, IdCard, Wheat, StickyNote } from 'lucide-react'
 import BackButton from '@/components/BackButton'
 import ToggleStatusButton from './ToggleStatusButton'
 import DateRangeFilter from '@/components/DateRangeFilter'
-import PrintButton from '@/components/PrintButton'
+import LedgerPrintButton from '@/components/LedgerPrintButton'
 import AccountDocumentsSection from '@/components/AccountDocumentsSection'
 import { getYearFilter } from '@/utils/year-filter'
 import { fiscalYearLabel } from '@/utils/fiscal'
@@ -20,16 +20,17 @@ export default async function AccountLedger({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ from?: string; to?: string; page?: string; q?: string; type?: string }>
+  searchParams: Promise<{ from?: string; to?: string; page?: string; q?: string; type?: string; all?: string }>
 }) {
   const { id } = await params
-  const { from: rawFrom, to: rawTo, page = '1', q = '', type: rawType = 'All' } = await searchParams
+  const { from: rawFrom, to: rawTo, page = '1', q = '', type: rawType = 'All', all } = await searchParams
+  const showAll = all === '1' // used for printing the whole ledger
   const supabase = await createClient()
 
   // Selected financial year(s) from the cookie (null = All time)
   const { years, carry, startMonth, label: yearLabel } = await getYearFilter()
 
-  const currentPage = Math.max(1, parseInt(page, 10) || 1)
+  const currentPage = showAll ? 1 : Math.max(1, parseInt(page, 10) || 1)
   const validType = rawType === 'All' || rawType === 'Debit' || rawType === 'Credit' ? rawType : 'All'
   const datePattern = /^\d{4}-\d{2}-\d{2}$/
   let from = rawFrom && datePattern.test(rawFrom) ? rawFrom : undefined
@@ -56,6 +57,20 @@ export default async function AccountLedger({
   if (years) rpcParams.p_years = years
   if (years && carry) rpcParams.p_carry = true
 
+  // Supabase returns at most 1000 rows per request, so "all" is loaded in chunks
+  const fetchEntries = async () => {
+    if (!showAll) return supabase.rpc('get_ledger_with_balances', rpcParams)
+    const rows: any[] = []
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await supabase.rpc('get_ledger_with_balances', {
+        ...rpcParams, p_limit: 1000, p_offset: offset,
+      })
+      if (error) return { data: null, error }
+      rows.push(...data)
+      if (data.length < 1000) return { data: rows, error: null }
+    }
+  }
+
   // Count ALL entries for this account (not affected by year/date filters)
   const countFor = (table: string) =>
     supabase
@@ -77,7 +92,7 @@ export default async function AccountLedger({
     countFor('ledger_entries'),
     countFor('daily_entries'),
     countFor('daybook_entries'),
-    supabase.rpc('get_ledger_with_balances', rpcParams),
+    fetchEntries(),
     supabase.rpc('get_ledger_with_balances', {
       p_account_id: id,
       p_limit: 1,
@@ -117,10 +132,10 @@ export default async function AccountLedger({
     return <div className="p-8 text-red-600">Error loading ledger entries: {ledgerError?.message}</div>
   }
 
-  const hasNextPage = rawEntries.length > PAGE_SIZE
+  const hasNextPage = !showAll && rawEntries.length > PAGE_SIZE
 
   // Convert running_balance to camelCase and cast to Number
-  const processedEntries = rawEntries.slice(0, PAGE_SIZE).map((entry: any) => ({
+  const processedEntries = rawEntries.slice(0, showAll ? undefined : PAGE_SIZE).map((entry: any) => ({
     ...entry,
     runningBalance: Number(entry.running_balance) || 0
   }))
@@ -144,8 +159,6 @@ export default async function AccountLedger({
         ? Number(overallBalanceRes.data[0].running_balance) || 0
         : 0
     : currentBalance
-
-  const deleteAction = deleteAccount.bind(null, account.id)
 
   return (
     <main className="bg-[#F7F8FA] min-h-screen flex flex-col">
@@ -179,9 +192,17 @@ export default async function AccountLedger({
                 balance={overallBalance}
               />
               <div className="w-px h-4 bg-white/20" />
-              <form action={deleteAction}>
-                <DeleteAccountButton counts={entryCounts} countsUnknown={countsUnknown} />
-              </form>
+              {account.deleted_at ? (
+                <RestoreAccountButton accountId={account.id} variant="header" />
+              ) : (
+                <DeleteAccountButton
+                  accountId={account.id}
+                  isClosed={account.status === 'Closed'}
+                  isSettled={isAccountSettled({ balance: overallBalance })}
+                  counts={entryCounts}
+                  countsUnknown={countsUnknown}
+                />
+              )}
             </div>
           </div>
 
@@ -252,12 +273,22 @@ export default async function AccountLedger({
       </div>
 
       {/* Filter + Print toolbar — compact single row, its own light strip */}
+      {account.deleted_at && (
+        <div className="no-print bg-amber-50 border-b border-amber-200">
+          <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-2.5 text-sm text-amber-800">
+            This account is deleted. Its entries are kept and the balance is unchanged. Restore it to use it again.
+          </div>
+        </div>
+      )}
       <AccountDocumentsSection accountId={account.id} />
       <div className="no-print bg-white border-b border-[#E5E7EB]">
         <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-2.5 flex items-center gap-2">
           <YearFilter selected={years} carry={carry} startMonth={startMonth} />
           <DateRangeFilter initialFrom={from} initialTo={to} />
-          <PrintButton label="Print" printTitle={account.name + ' - Ledger'} />
+          <LedgerPrintButton
+            printTitle={account.name + ' - Ledger'}
+            needsAll={hasNextPage || currentPage > 1}
+          />
         </div>
       </div>
 
@@ -285,7 +316,7 @@ export default async function AccountLedger({
             : `Credit ${new Intl.NumberFormat('en-PK').format(Math.abs(currentBalance))}`}
           {(q.trim() || validType !== 'All') ? ' (account total, not only the rows shown)' : ''}
         </p>
-        <p className="text-xs text-gray-400 mb-4">Generated {new Date().toLocaleDateString('en-GB')}</p>
+        <p className="text-xs text-gray-400 mb-4">Generated {new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi' })}</p>
       </div>
 
       <LedgerClient

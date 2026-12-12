@@ -38,13 +38,21 @@ export default function DaybookDashboardLoading() {
         {/* List Grid Skeleton */}
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="p-5 bg-white border border-[#E5E7EB] rounded-xl shadow-sm h-[90px] animate-pulse flex flex-col justify-between">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex flex-col gap-2 w-full">
-                  <div className="h-5 w-32 bg-gray-200 rounded-md"></div>
-                  <div className="h-3 w-20 bg-gray-100 rounded-md"></div>
+            <div key={i} className="bg-white border border-[#E5E7EB] rounded-2xl shadow-sm overflow-hidden animate-pulse">
+              <div className="flex items-start justify-between gap-3 px-4 sm:px-5 pt-4 pb-3.5">
+                <div>
+                  <div className="h-7 w-32 bg-gray-200 rounded-md"></div>
+                  <div className="h-5 w-20 bg-gray-100 rounded-md mt-0.5"></div>
                 </div>
-                <div className="h-6 w-16 bg-gray-100 rounded-lg shrink-0"></div>
+                <div className="h-6 w-20 bg-gray-100 rounded-lg"></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 px-4 sm:px-5 py-3.5 border-t border-gray-100 bg-gray-50/60">
+                {[1, 2].map((n) => (
+                  <div key={n}>
+                    <div className="h-4 w-10 bg-gray-100 rounded"></div>
+                    <div className="h-7 w-24 bg-gray-200 rounded"></div>
+                  </div>
+                ))}
               </div>
             </div>
           ))}

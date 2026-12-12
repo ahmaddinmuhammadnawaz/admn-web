@@ -1,5 +1,7 @@
 import { createClient } from '@/utils/supabase/server'
 import Link from 'next/link'
+import PageCard from '@/components/PageCard'
+import { getPageTotals } from '@/utils/page-totals'
 import Image from 'next/image'
 import { ArrowLeft, FileText, Settings, ClipboardList } from 'lucide-react'
 import { LogoutButton } from '@/components/LogoutButton'
@@ -32,6 +34,8 @@ const filteredPages = pages?.filter(p => {
       p.work_date.includes(query)
     )
   })
+
+  const totals = await getPageTotals(supabase, 'daily_entries', (filteredPages ?? []).map(p => p.id))
 
   return (
    <main className="bg-[#F7F8FA] min-h-screen flex flex-col relative pb-28">
@@ -99,22 +103,13 @@ const filteredPages = pages?.filter(p => {
           )}
 
           {filteredPages?.map(page => (
-            <Link href={`/daily/${page.id}`} key={page.id} className="block group">
-              <div className="p-5 bg-white border border-[#E5E7EB] rounded-xl shadow-sm group-hover:border-[#131924] group-hover:shadow-md transition-all h-full flex flex-col justify-between gap-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="font-bold text-lg text-gray-800 tnum">{new Date(page.work_date + 'T00:00:00').toLocaleDateString('en-GB')}</h2>
-                  </div>
-                  <div className="shrink-0">
-                    {page.is_transferred ? (
-                      <span className="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold bg-green-50 text-green-700 border border-green-100">Transferred</span>
-                    ) : (
-                      <span className="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-100">Pending</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </Link>
+            <PageCard
+              key={page.id}
+              href={`/daily/${page.id}`}
+              workDate={page.work_date}
+              isTransferred={page.is_transferred}
+              totals={totals ? totals.get(page.id) ?? { debit: 0, credit: 0 } : null}
+            />
           ))}
         </div>
       </div>

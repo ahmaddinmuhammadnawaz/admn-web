@@ -166,13 +166,25 @@ export async function wipeAllData(confirmPhrase?: string): Promise<Result> {
   const logged = await audit(admin, 'wipe_all_data', {})
   if (!logged) return { error: 'Could not write the audit log, so nothing was deleted.' }
   const db = createAdminClient()
-  const { data: docs } = await db.from('account_documents').select('storage_path')
-  const paths = (docs ?? []).map((d) => d.storage_path)
-  for (let i = 0; i < paths.length; i += 100) {
-    await db.storage.from('account-documents').remove(paths.slice(i, i + 100))
+  // Collect every picture path first (Supabase returns max 1000 rows per request)
+  const paths: string[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data: docs, error: docsErr } = await db
+      .from('account_documents')
+      .select('storage_path')
+      .order('id')
+      .range(from, from + 999)
+    if (docsErr) return { error: 'Could not list pictures, so nothing was deleted.' }
+    paths.push(...docs.map((d) => d.storage_path))
+    if (docs.length < 1000) break
   }
+  // Wipe the database first; remove files only if that succeeded
   const { error } = await db.rpc('wipe_all_data')
   if (error) return { error: `Failed to wipe data: ${error.message}` }
+  for (let i = 0; i < paths.length; i += 100) {
+    const { error: rmErr } = await db.storage.from('account-documents').remove(paths.slice(i, i + 100))
+    if (rmErr) console.error('Storage cleanup failed:', rmErr)
+  }
   revalidatePath('/', 'layout')
   return { success: true }
 }

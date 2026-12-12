@@ -10,7 +10,7 @@ export default function AccountLedgerLoading() {
             <div className="w-6 h-6 bg-white/10 rounded-md animate-pulse"></div>
             
             <div className="flex items-center gap-2 sm:gap-3">
-              <div className="w-20 h-9 bg-white/10 rounded-lg animate-pulse hidden sm:block"></div>
+              <div className="w-9 md:w-20 h-9 bg-white/10 rounded-lg animate-pulse"></div>
               <div className="w-px h-4 bg-white/20 hidden sm:block"></div>
               <div className="w-28 h-9 bg-white/10 rounded-lg animate-pulse"></div>
               <div className="w-px h-4 bg-white/20"></div>
@@ -49,6 +49,7 @@ export default function AccountLedgerLoading() {
       <div className="bg-white border-b border-[#E5E7EB]">
         <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-2.5 flex items-center gap-2">
           <div className="h-9 w-32 bg-gray-200 rounded-full animate-pulse"></div>
+          <div className="h-9 w-20 bg-gray-200 rounded-full animate-pulse"></div>
           <div className="h-9 w-20 bg-gray-200 rounded-full animate-pulse"></div>
         </div>
       </div>

@@ -1,0 +1,9 @@
+{
+  "output": {
+    "style": "markdown",
+    "filePath": "PROJECT_CONTEXT.md",
+    "compress": false,
+    "removeComments": false,
+    "removeEmptyLines": false
+  }
+}

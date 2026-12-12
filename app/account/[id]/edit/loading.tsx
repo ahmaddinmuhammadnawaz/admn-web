@@ -28,7 +28,16 @@ export default function EditAccountLoading() {
             <div className="h-12 w-full bg-gray-200 rounded-xl"></div>
           </div>
           
+          <div className="h-12 w-full bg-gray-200 rounded-xl"></div>
           <div className="h-24 w-full bg-gray-200 rounded-xl"></div>
+
+          {/* Document pictures */}
+          <div>
+            <div className="h-4 w-48 bg-gray-200 rounded mb-3"></div>
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+              <div className="aspect-square bg-gray-100 rounded-xl"></div>
+            </div>
+          </div>
           <div className="h-14 w-full bg-gray-300 rounded-xl mt-4"></div>
         </div>
 

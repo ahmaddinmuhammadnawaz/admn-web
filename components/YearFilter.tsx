@@ -287,7 +287,6 @@ export default function YearFilter({
             aria-expanded={open}
             className="flex min-w-0 flex-1 items-center gap-3 p-4 text-left sm:p-5"
           >
-            <CalendarDays size={20} className={`shrink-0 ${isActive ? 'text-[#131924]' : 'text-gray-400'}`} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-base font-bold text-gray-900 sm:text-lg">
                 {describe(applied, isActive && carry)}

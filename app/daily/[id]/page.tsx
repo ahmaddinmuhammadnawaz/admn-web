@@ -13,7 +13,7 @@ export default async function DailyPageDetails({ params }: { params: Promise<{ i
   const [ { data: page }, { data: entries }, { data: accounts } ] = await Promise.all([
     supabase.from('daily_pages').select('*').eq('id', id).single(),
     supabase.from('daily_entries').select('*, accounts(name)').eq('page_id', id).order('created_at', { ascending: true }),
-    supabase.from('accounts').select('id, name, area').eq('status', 'Active').order('name')
+    supabase.from('accounts').select('id, name, area').eq('status', 'Active').is('deleted_at', null).order('name')
   ])
 
   if (!page) notFound()

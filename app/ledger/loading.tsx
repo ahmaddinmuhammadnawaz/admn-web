@@ -12,6 +12,14 @@ export default function GlobalLoading() {
           </div>
           
           <div className="flex items-center gap-4 sm:gap-6 shrink-0">
+            {/* Deleted Accounts Link Skeleton */}
+            <div className="flex items-center gap-2">
+              <div className="w-5 h-5 bg-white/10 rounded animate-pulse md:hidden"></div>
+              <div className="w-14 h-5 bg-white/10 rounded-md animate-pulse hidden md:block"></div>
+            </div>
+
+            <div className="w-px h-5 bg-white/20 hidden sm:block"></div>
+
             {/* Settings Link Skeleton */}
             <div className="flex items-center gap-2">
               <div className="w-5 h-5 bg-white/10 rounded animate-pulse md:hidden"></div>
@@ -26,7 +34,10 @@ export default function GlobalLoading() {
 
       <div className="max-w-5xl mx-auto p-4 sm:p-6 lg:p-8 w-full">
         {/* Stats Row Skeleton */}
-        <div className="flex gap-3 mb-6">
+        <div className="flex flex-wrap gap-3 mb-6">
+          {/* Year card: full row on phones, 4th card on desktop */}
+          <div className="order-first w-full sm:order-last sm:w-36 h-12 sm:h-[84px] bg-white rounded-2xl border border-[#E5E7EB] shadow-sm animate-pulse"></div>
+
           <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E7EB] shadow-sm shrink-0 min-w-[72px] h-[76px] sm:h-[84px] animate-pulse flex flex-col items-center justify-center">
             <div className="w-8 h-6 bg-gray-200 rounded-md mb-2"></div>
             <div className="w-10 h-3 bg-gray-100 rounded-md"></div>
