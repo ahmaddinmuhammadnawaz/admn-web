@@ -3,20 +3,17 @@ export default function DailyPageLoading() {
     <main className="bg-[#F7F8FA] min-h-screen flex flex-col relative pb-28">
       {/* Top Bar Skeleton */}
       <div className="bg-[#131924] w-full safe-top shadow-md relative z-10">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-3">
           <div className="flex items-start sm:items-center gap-3 text-white">
             <div className="w-6 h-6 bg-white/10 rounded-md animate-pulse shrink-0 mt-0.5 sm:mt-0"></div>
             <div className="flex flex-col gap-2">
               <div className="h-7 w-32 sm:w-40 bg-white/10 rounded-md animate-pulse"></div>
-              <div className="flex gap-2">
-                <div className="h-4 w-24 bg-white/10 rounded-md animate-pulse"></div>
-                <div className="h-5 w-16 bg-white/10 rounded-md animate-pulse"></div>
-              </div>
+              <div className="h-4 w-24 bg-white/10 rounded-md animate-pulse"></div>
             </div>
           </div>
-          <div className="flex gap-2 w-full sm:w-auto pl-[34px] sm:pl-0">
-             <div className="h-10 w-full sm:w-[120px] bg-white/10 rounded-xl animate-pulse"></div>
-             <div className="h-10 w-full sm:w-[140px] bg-white/10 rounded-xl animate-pulse"></div>
+          <div className="flex gap-2 shrink-0">
+             <div className="h-9 w-9 sm:h-10 sm:w-[120px] bg-white/10 rounded-xl animate-pulse"></div>
+             <div className="h-9 w-24 sm:h-10 sm:w-[140px] bg-white/10 rounded-xl animate-pulse"></div>
           </div>
         </div>
       </div>

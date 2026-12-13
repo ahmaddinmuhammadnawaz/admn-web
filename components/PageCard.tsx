@@ -25,9 +25,7 @@ export default function PageCard({
             <p className="text-sm text-gray-500 mt-0.5">{date.toLocaleDateString('en-GB', { weekday: 'long' })}</p>
           </div>
           <span
-            className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
-              isTransferred ? 'bg-green-50 text-green-700 border-green-100' : 'bg-amber-50 text-amber-700 border-amber-100'
-            }`}
+            className={`shrink-0 text-[13px] font-semibold ${isTransferred ? 'text-[#15803D]' : 'text-[#B45309]'}`}
           >
             {isTransferred ? 'Transferred' : 'Pending'}
           </span>
