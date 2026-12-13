@@ -55,8 +55,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     <main className="bg-[#F7F8FA] min-h-screen flex flex-col">
 
       {/* Top Header */}
-      <div className="no-print bg-[#131924] w-full safe-top pt-6 pb-5 sm:pt-8 px-4 sm:px-6">
-        <div className="max-w-5xl mx-auto w-full">
+      <div className="no-print bg-[#131924] w-full safe-top pt-6 pb-5 sm:pt-8">
+        <div className="max-w-5xl mx-auto w-full px-4 sm:px-6">
 
           <div className="flex items-center gap-3 mb-8 mt-6">
             <Link

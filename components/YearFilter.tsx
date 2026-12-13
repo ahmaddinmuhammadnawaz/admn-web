@@ -33,7 +33,7 @@ export default function YearFilter({
   const [options, setOptions] = useState<string[] | null>(null)
   const [pending, start] = useTransition()
   const [desktop, setDesktop] = useState(false)
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
+  const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null)
 
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -75,11 +75,10 @@ export default function YearFilter({
       if (!r) return
       const vw = window.innerWidth
       const vh = window.innerHeight
-      const panelH = panelRef.current?.offsetHeight ?? 380
       const left = Math.min(Math.max(GAP, r.right - POPOVER_W), vw - POPOVER_W - GAP)
-      let top = r.bottom + GAP
-      if (top + panelH > vh - GAP) top = Math.max(GAP, r.top - panelH - GAP) // flip above
-      setPos({ top, left })
+      // Always open below the trigger. If the content grows, it scrolls instead of moving.
+      const top = Math.max(GAP, Math.min(r.bottom + GAP, vh - 360 - GAP))
+      setPos({ top, left, maxHeight: vh - top - GAP })
     }
     place()
     window.addEventListener('resize', place)
@@ -88,7 +87,7 @@ export default function YearFilter({
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
     }
-  }, [open, desktop, options, draft.length])
+  }, [open, desktop])
 
   // Escape closes; the page behind the bottom sheet does not scroll
   useEffect(() => {
@@ -145,10 +144,10 @@ export default function YearFilter({
       role="dialog"
       aria-modal="true"
       aria-label="Choose financial year"
-      style={desktop ? { top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: POPOVER_W } : undefined}
+      style={desktop ? { top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: POPOVER_W, maxHeight: pos?.maxHeight } : undefined}
       className={
         desktop
-          ? 'yf-pop fixed z-50 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-2xl outline-none'
+          ? 'yf-pop fixed z-50 flex flex-col rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-2xl outline-none'
           : 'yf-sheet fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col rounded-t-3xl bg-white px-5 pt-3 shadow-2xl outline-none pb-[max(1.25rem,env(safe-area-inset-bottom))]'
       }
     >
@@ -189,7 +188,7 @@ export default function YearFilter({
           Or pick one or more years
         </p>
 
-        <div className="max-h-52 divide-y divide-[#E5E7EB] overflow-y-auto rounded-xl border border-[#E5E7EB]">
+        <div className="max-h-52 sm:max-h-36 divide-y divide-[#E5E7EB] overflow-y-auto rounded-xl border border-[#E5E7EB]">
           {options === null && applied.length === 0
             ? [0, 1, 2].map((i) => <div key={i} className="h-11 animate-pulse rounded-xl bg-gray-100" />)
             : years.map((y) => {
@@ -200,7 +199,7 @@ export default function YearFilter({
                   type="button"
                   onClick={() => toggleYear(y)}
                   aria-pressed={on}
-                  className={`flex h-11 w-full items-center justify-between px-4 text-sm font-semibold tabular-nums transition-colors hover:bg-gray-50 ${on ? 'text-[#131924]' : 'text-gray-600'}`}
+                  className={`flex h-11 sm:h-9 w-full shrink-0 items-center justify-between px-4 text-sm font-semibold tabular-nums transition-colors hover:bg-gray-50 ${on ? 'text-[#131924]' : 'text-gray-600'}`}
                 >
                   {fiscalYearLabel(y, startMonth)}
                   {on && <Check size={16} strokeWidth={3} />}

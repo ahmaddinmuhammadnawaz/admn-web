@@ -101,10 +101,8 @@ export default async function Home() {
 
   netBalance = Math.round(netBalance * 100) / 100
 
-  // "Settled" only if every active account is zero, not just when they cancel out
-  const allSettled = accountsWithBalance.every(a => a.status !== 'Active' || Math.abs(a.balance) < 0.005)
   const balanceLabel = netBalance === 0
-    ? (allSettled ? 'Settled' : '0')
+    ? 'Settled'
     : new Intl.NumberFormat('en-PK').format(Math.abs(netBalance))
 
   return (

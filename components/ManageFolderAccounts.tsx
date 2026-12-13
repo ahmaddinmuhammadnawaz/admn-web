@@ -32,9 +32,10 @@ export default function ManageFolderAccounts({ folderId, allAccounts }: { folder
     })
   }
 
-  // Filter the master list so it only shows accounts in THIS folder, or accounts in NO folder.
+  // Only active accounts that are in THIS folder or in NO folder.
+  // Closed accounts already in the folder stay in selectedIds, so saving keeps them there.
   const availableAccounts = allAccounts.filter(a => 
-    a.folder_id === folderId || !a.folder_id
+    a.status !== 'Closed' && (a.folder_id === folderId || !a.folder_id)
   )
 
   // Apply the search filter to the available accounts
@@ -128,7 +129,7 @@ export default function ManageFolderAccounts({ folderId, allAccounts }: { folder
                 className="w-full bg-[#131924] text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex items-center justify-center gap-2 disabled:opacity-70"
               >
                 {isPending ? <Loader2 size={18} className="animate-spin" /> : null}
-                {isPending ? 'Saving...' : `Save ${selectedIds.size} Accounts to Folder`}
+                {isPending ? 'Saving...' : `Save ${availableAccounts.filter(a => selectedIds.has(a.id)).length} Accounts to Folder`}
               </button>
             </div>
 

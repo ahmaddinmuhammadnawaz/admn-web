@@ -3,8 +3,8 @@ export default function HistoryLoading() {
     <main className="bg-[#F7F8FA] min-h-screen flex flex-col">
 
       {/* Top Header Skeleton */}
-      <div className="bg-[#131924] w-full safe-top pt-6 pb-5 sm:pt-8 px-4 sm:px-6">
-        <div className="max-w-5xl mx-auto w-full">
+      <div className="bg-[#131924] w-full safe-top pt-6 pb-5 sm:pt-8">
+        <div className="max-w-5xl mx-auto w-full px-4 sm:px-6">
 
           {/* Title Row Skeleton: back arrow + "Outstanding" */}
           <div className="flex items-center gap-3 mb-8 mt-6">
