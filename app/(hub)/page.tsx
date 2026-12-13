@@ -51,7 +51,12 @@ export default function HubPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-8 lg:gap-14 max-w-5xl mx-auto mt-4 sm:mt-8">
           
           {/* BOOK 1: Master Ledger */}
-          <Link href="/ledger" className="group relative bg-white rounded-r-2xl sm:rounded-r-3xl rounded-l-md p-6 sm:p-10 shadow-[10px_10px_30px_rgba(0,0,0,0.08)] hover:shadow-[16px_20px_40px_rgba(0,0,0,0.15)] transition-all duration-300 hover:-translate-y-2 flex flex-col h-full min-h-[260px] sm:min-h-[380px] border-y border-[#E5E7EB] border-r-[3px] sm:border-r-[4px] border-r-gray-200 border-l-[20px] sm:border-l-[32px] border-l-[#131924]">
+          <Link href="/ledger" className="group relative flex flex-col h-full transition-transform duration-300 hover:-translate-y-2">
+            {/* Ruled first page, seen when the cover opens */}
+            <div aria-hidden="true" className="absolute inset-y-1.5 left-5 right-1 rounded-r-2xl border border-[#E5E7EB] bg-white bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_27px,#E5E7EB_27px,#E5E7EB_28px)]">
+              <div className="absolute inset-y-0 right-8 w-px bg-[#131924]/20"></div>
+            </div>
+            <div className="relative flex-1 bg-white rounded-r-2xl sm:rounded-r-3xl rounded-l-md p-6 sm:p-10 shadow-[10px_10px_30px_rgba(0,0,0,0.08)] group-hover:shadow-[16px_20px_40px_rgba(0,0,0,0.15)] transition-all duration-500 origin-left flex flex-col h-full min-h-[260px] sm:min-h-[380px] border-y border-[#E5E7EB] border-r-[3px] sm:border-r-[4px] border-r-gray-200 border-l-[20px] sm:border-l-[32px] border-l-[#131924] group-hover:[transform:perspective(1800px)_rotateY(-38deg)] group-active:[transform:perspective(1800px)_rotateY(-38deg)] group-focus-visible:[transform:perspective(1800px)_rotateY(-38deg)]">
             <div className="absolute left-0 top-0 bottom-0 w-2 sm:w-3 bg-gradient-to-r from-black/15 to-transparent pointer-events-none"></div>
             <div className="absolute right-[-3px] sm:right-[-4px] top-2 bottom-2 w-2 bg-gradient-to-l from-gray-100 to-gray-50 border-r border-gray-300 rounded-r-md pointer-events-none opacity-80 group-hover:opacity-100 transition-opacity"></div>
             <div className="flex-1 relative z-10 flex flex-col">
@@ -61,14 +66,20 @@ export default function HubPage() {
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-gray-900 mb-3 sm:mb-4 tracking-tight">Ledger Book</h2>
               <div className="mt-auto pt-4 sm:pt-6 border-t-2 border-gray-100">
-                <p className="text-[10px] sm:text-[11px] font-bold text-[#9CA3AF] uppercase tracking-widest mb-1">Permanent Records</p>
-                <p className="text-[9px] sm:text-[10px] font-semibold text-[#9CA3AF] uppercase tracking-wider">Client Accounts & History</p>
+                <p className="text-sm sm:text-[15px] font-semibold text-[#374151] mb-0.5">Permanent records</p>
+                <p className="text-[13px] sm:text-sm text-[#6B7280]">Client accounts and history</p>
               </div>
+            </div>
             </div>
           </Link>
 
           {/* BOOK 2: Entry Book */}
-          <Link href="/daily" className="group relative bg-white rounded-r-2xl sm:rounded-r-3xl rounded-l-md p-6 sm:p-10 shadow-[10px_10px_30px_rgba(0,0,0,0.08)] hover:shadow-[16px_20px_40px_rgba(0,0,0,0.15)] transition-all duration-300 hover:-translate-y-2 flex flex-col h-full min-h-[260px] sm:min-h-[380px] border-y border-[#E5E7EB] border-r-[3px] sm:border-r-[4px] border-r-gray-200 border-l-[20px] sm:border-l-[32px] border-l-[#131924]">
+          <Link href="/daily" className="group relative flex flex-col h-full transition-transform duration-300 hover:-translate-y-2">
+            {/* Ruled first page, seen when the cover opens */}
+            <div aria-hidden="true" className="absolute inset-y-1.5 left-5 right-1 rounded-r-2xl border border-[#E5E7EB] bg-white bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_27px,#E5E7EB_27px,#E5E7EB_28px)]">
+              <div className="absolute inset-y-0 right-8 w-px bg-[#131924]/20"></div>
+            </div>
+            <div className="relative flex-1 bg-white rounded-r-2xl sm:rounded-r-3xl rounded-l-md p-6 sm:p-10 shadow-[10px_10px_30px_rgba(0,0,0,0.08)] group-hover:shadow-[16px_20px_40px_rgba(0,0,0,0.15)] transition-all duration-500 origin-left flex flex-col h-full min-h-[260px] sm:min-h-[380px] border-y border-[#E5E7EB] border-r-[3px] sm:border-r-[4px] border-r-gray-200 border-l-[20px] sm:border-l-[32px] border-l-[#131924] group-hover:[transform:perspective(1800px)_rotateY(-38deg)] group-active:[transform:perspective(1800px)_rotateY(-38deg)] group-focus-visible:[transform:perspective(1800px)_rotateY(-38deg)]">
             <div className="absolute left-0 top-0 bottom-0 w-2 sm:w-3 bg-gradient-to-r from-black/15 to-transparent pointer-events-none"></div>
             <div className="absolute right-[-3px] sm:right-[-4px] top-2 bottom-2 w-2 bg-gradient-to-l from-gray-100 to-gray-50 border-r border-gray-300 rounded-r-md pointer-events-none opacity-80 group-hover:opacity-100 transition-opacity"></div>
             <div className="flex-1 relative z-10 flex flex-col">
@@ -78,14 +89,20 @@ export default function HubPage() {
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-gray-900 mb-3 sm:mb-4 tracking-tight">Entry Book</h2>
               <div className="mt-auto pt-4 sm:pt-6 border-t-2 border-gray-100">
-                <p className="text-[10px] sm:text-[11px] font-bold text-[#9CA3AF] uppercase tracking-widest mb-1">Daily Transactions</p>
-                <p className="text-[9px] sm:text-[10px] font-semibold text-[#9CA3AF] uppercase tracking-wider">Goods & Transfers</p>
+                <p className="text-sm sm:text-[15px] font-semibold text-[#374151] mb-0.5">Daily transactions</p>
+                <p className="text-[13px] sm:text-sm text-[#6B7280]">Goods and transfers</p>
               </div>
+            </div>
             </div>
           </Link>
 
           {/* BOOK 3: Day Book */}
-          <Link href="/daybook" className="group relative bg-white rounded-r-2xl sm:rounded-r-3xl rounded-l-md p-6 sm:p-10 shadow-[10px_10px_30px_rgba(0,0,0,0.08)] hover:shadow-[16px_20px_40px_rgba(0,0,0,0.15)] transition-all duration-300 hover:-translate-y-2 flex flex-col h-full min-h-[260px] sm:min-h-[380px] border-y border-[#E5E7EB] border-r-[3px] sm:border-r-[4px] border-r-gray-200 border-l-[20px] sm:border-l-[32px] border-l-[#131924]">
+          <Link href="/daybook" className="group relative flex flex-col h-full transition-transform duration-300 hover:-translate-y-2">
+            {/* Ruled first page, seen when the cover opens */}
+            <div aria-hidden="true" className="absolute inset-y-1.5 left-5 right-1 rounded-r-2xl border border-[#E5E7EB] bg-white bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_27px,#E5E7EB_27px,#E5E7EB_28px)]">
+              <div className="absolute inset-y-0 right-8 w-px bg-[#131924]/20"></div>
+            </div>
+            <div className="relative flex-1 bg-white rounded-r-2xl sm:rounded-r-3xl rounded-l-md p-6 sm:p-10 shadow-[10px_10px_30px_rgba(0,0,0,0.08)] group-hover:shadow-[16px_20px_40px_rgba(0,0,0,0.15)] transition-all duration-500 origin-left flex flex-col h-full min-h-[260px] sm:min-h-[380px] border-y border-[#E5E7EB] border-r-[3px] sm:border-r-[4px] border-r-gray-200 border-l-[20px] sm:border-l-[32px] border-l-[#131924] group-hover:[transform:perspective(1800px)_rotateY(-38deg)] group-active:[transform:perspective(1800px)_rotateY(-38deg)] group-focus-visible:[transform:perspective(1800px)_rotateY(-38deg)]">
             <div className="absolute left-0 top-0 bottom-0 w-2 sm:w-3 bg-gradient-to-r from-black/15 to-transparent pointer-events-none"></div>
             <div className="absolute right-[-3px] sm:right-[-4px] top-2 bottom-2 w-2 bg-gradient-to-l from-gray-100 to-gray-50 border-r border-gray-300 rounded-r-md pointer-events-none opacity-80 group-hover:opacity-100 transition-opacity"></div>
             <div className="flex-1 relative z-10 flex flex-col">
@@ -95,9 +112,10 @@ export default function HubPage() {
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-gray-900 mb-3 sm:mb-4 tracking-tight">Day Book</h2>
               <div className="mt-auto pt-4 sm:pt-6 border-t-2 border-gray-100">
-                <p className="text-[10px] sm:text-[11px] font-bold text-[#9CA3AF] uppercase tracking-widest mb-1">Daily Cash Details</p>
-                <p className="text-[9px] sm:text-[10px] font-semibold text-[#9CA3AF] uppercase tracking-wider">Cash Flow & Transfers</p>
+                <p className="text-sm sm:text-[15px] font-semibold text-[#374151] mb-0.5">Daily cash details</p>
+                <p className="text-[13px] sm:text-sm text-[#6B7280]">Cash flow and transfers</p>
               </div>
+            </div>
             </div>
           </Link>
 

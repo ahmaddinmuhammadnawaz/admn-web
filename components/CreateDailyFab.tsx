@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { Plus, X, AlertCircle, Loader2 } from 'lucide-react'
+import { Plus, X, Loader2 } from 'lucide-react'
 import { createDailyPage } from '@/app/actions'
 
 export default function CreateDailyFab() {
@@ -41,10 +41,7 @@ export default function CreateDailyFab() {
           
           {/* Graceful Error Display */}
           {errorMsg && (
-            <div className="mb-4 p-3 bg-red-50 text-red-600 rounded-xl text-sm flex items-start gap-2 border border-red-100">
-              <AlertCircle size={16} className="shrink-0 mt-0.5" />
-              <p>{errorMsg}</p>
-            </div>
+            <p role="alert" className="mb-4 text-center text-sm text-red-600">{errorMsg}</p>
           )}
 
           <form action={handleSubmit} className="flex flex-col gap-5">

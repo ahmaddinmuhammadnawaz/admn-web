@@ -38,13 +38,14 @@ export default function GlobalLoading() {
           {/* Year card: full row on phones, 4th card on desktop */}
           <div className="order-first w-full sm:order-last sm:w-36 h-12 sm:h-[84px] bg-white rounded-2xl border border-[#E5E7EB] shadow-sm animate-pulse"></div>
 
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E7EB] shadow-sm shrink-0 min-w-[72px] h-[76px] sm:h-[84px] animate-pulse flex flex-col items-center justify-center">
-            <div className="w-8 h-6 bg-gray-200 rounded-md mb-2"></div>
-            <div className="w-10 h-3 bg-gray-100 rounded-md"></div>
-          </div>
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E7EB] shadow-sm shrink-0 min-w-[72px] h-[76px] sm:h-[84px] animate-pulse flex flex-col items-center justify-center">
-            <div className="w-8 h-6 bg-gray-200 rounded-md mb-2"></div>
-            <div className="w-10 h-3 bg-gray-100 rounded-md"></div>
+          {/* Active / Closed switch */}
+          <div className="flex shrink-0 gap-1 w-[146px] sm:w-[170px] h-[76px] sm:h-[84px] rounded-2xl border border-[#E5E7EB] bg-white p-1.5 shadow-sm animate-pulse">
+            {[1, 2].map((i) => (
+              <div key={i} className={`flex-1 rounded-xl flex flex-col items-center justify-center ${i === 1 ? 'bg-gray-100' : ''}`}>
+                <div className="w-8 h-6 bg-gray-200 rounded-md mb-2"></div>
+                <div className="w-10 h-3 bg-gray-200 rounded-md"></div>
+              </div>
+            ))}
           </div>
           <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E7EB] shadow-sm flex-1 h-[76px] sm:h-[84px] animate-pulse flex flex-col items-center justify-center">
             <div className="w-24 sm:w-32 h-6 bg-gray-200 rounded-md mb-2"></div>
@@ -53,9 +54,7 @@ export default function GlobalLoading() {
         </div>
 
         {/* Search Bar Skeleton */}
-        <div className="bg-white p-4 rounded-2xl border border-[#E5E7EB] mb-6 shadow-sm animate-pulse">
-          <div className="h-[46px] w-full bg-[#F7F8FA] rounded-xl border border-transparent"></div>
-        </div>
+        <div className="h-[46px] w-full bg-white rounded-xl border border-[#E5E7EB] mb-6 animate-pulse"></div>
 
         {/* Accounts & Folders Grid Skeleton */}
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">

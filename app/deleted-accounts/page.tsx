@@ -29,7 +29,7 @@ export default async function DeletedAccountsPage() {
   if (queryError) {
     return (
       <main className="bg-[#F7F8FA] min-h-screen p-4 sm:p-6 lg:p-8 flex items-center justify-center">
-        <div className="max-w-lg w-full bg-red-50 border border-red-200 text-red-700 rounded-2xl p-5 shadow-sm">
+        <div className="max-w-lg w-full text-center text-red-600">
           <p className="font-bold text-base mb-1">Failed to load deleted accounts</p>
           <p className="text-sm">{queryError.message}</p>
         </div>

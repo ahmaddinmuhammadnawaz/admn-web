@@ -274,8 +274,8 @@ export default async function AccountLedger({
 
       {/* Filter + Print toolbar — compact single row, its own light strip */}
       {account.deleted_at && (
-        <div className="no-print bg-amber-50 border-b border-amber-200">
-          <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-2.5 text-sm text-amber-800">
+        <div className="no-print bg-white border-b border-[#E5E7EB]">
+          <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-2.5 text-center text-sm text-amber-700">
             This account is deleted. Its entries are kept and the balance is unchanged. Restore it to use it again.
           </div>
         </div>

@@ -50,36 +50,19 @@ export default function YearFilterForm({
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-3">Select Years to Display</label>
         
-        <div className="flex flex-wrap gap-3">
-          {/* All Time Checkbox */}
-          <label className="cursor-pointer">
-            <input 
-              type="checkbox" 
-              name="year" 
-              value="All" 
-              checked={selected.includes('All')}
-              onChange={() => handleCheck('All')}
-              className="peer sr-only" 
-            />
-            <div className="px-4 py-2.5 rounded-xl border border-[#E5E7EB] peer-checked:bg-[#131924] peer-checked:text-white peer-checked:border-[#131924] text-gray-600 transition-all text-sm font-bold">
-              All Time
-            </div>
-          </label>
-
-          {/* Dynamic Year Checkboxes */}
-          {years.map(year => (
-            <label key={year} className="cursor-pointer">
-              <input 
-                type="checkbox" 
-                name="year" 
-                value={year} 
+        {/* One list that scrolls, so it stays the same size as years add up */}
+        <div className="max-h-60 divide-y divide-[#E5E7EB] overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white">
+          {['All', ...[...years].sort((a, b) => Number(b) - Number(a))].map(year => (
+            <label key={year} className="flex cursor-pointer items-center justify-between px-4 py-3 text-sm font-semibold text-gray-800 hover:bg-gray-50">
+              {year === 'All' ? 'All time' : fiscalYearLabel(year, startMonth)}
+              <input
+                type="checkbox"
+                name="year"
+                value={year}
                 checked={selected.includes(year)}
                 onChange={() => handleCheck(year)}
-                className="peer sr-only" 
+                className="h-4 w-4 accent-[#131924]"
               />
-              <div className="px-4 py-2.5 rounded-xl border border-[#E5E7EB] peer-checked:bg-[#131924] peer-checked:text-white peer-checked:border-[#131924] text-gray-600 transition-all text-sm font-bold">
-                {fiscalYearLabel(year, startMonth)}
-              </div>
             </label>
           ))}
         </div>

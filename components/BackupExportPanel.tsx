@@ -127,18 +127,16 @@ export default function BackupExportPanel() {
       )}
 
       {error && (
-        <div className="mt-4 flex gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl p-3">
+        <div className="mt-4 flex gap-2 text-sm text-red-600">
           <AlertTriangle size={18} className="shrink-0 mt-0.5" /> <span>{error}</span>
         </div>
       )}
 
       {report && (
         <div
-          className={`mt-4 rounded-xl p-4 border text-sm ${
-            report.ok ? 'bg-green-50 border-green-200 text-green-900' : 'bg-amber-50 border-amber-300 text-amber-900'
-          }`}
+          className="mt-4 border-t border-[#E5E7EB] pt-4 text-sm text-gray-700"
         >
-          <div className="flex items-center gap-2 font-bold mb-2">
+          <div className={`flex items-center gap-2 font-bold mb-2 ${report.ok ? 'text-[#15803D]' : 'text-[#B45309]'}`}>
             {report.ok ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}
             {report.ok ? 'Backup complete and verified' : 'Backup finished, but something needs attention'}
           </div>

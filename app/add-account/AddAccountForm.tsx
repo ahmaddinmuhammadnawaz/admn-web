@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, AlertCircle } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { addaccount } from '@/app/actions'
 
 export default function AddAccountForm({ folders }: { folders: any[] }) {
@@ -45,10 +45,7 @@ export default function AddAccountForm({ folders }: { folders: any[] }) {
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5">
       {errorMsg && (
-        <div className="p-3.5 bg-red-50 text-red-700 rounded-xl text-sm font-medium flex items-start gap-2.5 border border-red-100">
-          <AlertCircle size={18} className="shrink-0 mt-0.5 text-red-600" />
-          <p>{errorMsg}</p>
-        </div>
+        <p role="alert" className="text-center text-sm text-red-600">{errorMsg}</p>
       )}
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Name *</label>

@@ -17,7 +17,7 @@ export function AlertModal({ isOpen, onClose, title, message }: AlertModalProps)
       <div className="bg-white rounded-3xl w-full max-w-sm shadow-xl p-5 sm:p-6 animate-in zoom-in-95 duration-200">
         
         <div className="flex flex-col items-center text-center">
-          <div className="w-14 h-14 rounded-2xl bg-red-50 flex items-center justify-center mb-4 border border-red-100 shadow-sm">
+          <div className="mb-3">
             <AlertCircle size={28} className="text-red-600" strokeWidth={2.5} />
           </div>
           

@@ -189,7 +189,7 @@ export default function YearFilter({
           Or pick one or more years
         </p>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="max-h-52 divide-y divide-[#E5E7EB] overflow-y-auto rounded-xl border border-[#E5E7EB]">
           {options === null && applied.length === 0
             ? [0, 1, 2].map((i) => <div key={i} className="h-11 animate-pulse rounded-xl bg-gray-100" />)
             : years.map((y) => {
@@ -200,13 +200,10 @@ export default function YearFilter({
                   type="button"
                   onClick={() => toggleYear(y)}
                   aria-pressed={on}
-                  className={`flex h-11 items-center justify-center gap-1.5 rounded-xl border text-sm font-bold tabular-nums transition-colors ${on
-                      ? 'border-[#131924] bg-[#131924] text-white'
-                      : 'border-[#E5E7EB] bg-white text-gray-700 hover:bg-gray-50'
-                    }`}
+                  className={`flex h-11 w-full items-center justify-between px-4 text-sm font-semibold tabular-nums transition-colors hover:bg-gray-50 ${on ? 'text-[#131924]' : 'text-gray-600'}`}
                 >
-                  {on && <Check size={14} strokeWidth={3} />}
                   {fiscalYearLabel(y, startMonth)}
+                  {on && <Check size={16} strokeWidth={3} />}
                 </button>
               )
             })}

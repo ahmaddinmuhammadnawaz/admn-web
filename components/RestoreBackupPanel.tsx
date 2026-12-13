@@ -141,16 +141,16 @@ export default function RestoreBackupPanel() {
       )}
 
       {error && (
-        <div className="mt-4 flex gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl p-3">
+        <div className="mt-4 flex gap-2 text-sm text-red-600">
           <AlertTriangle size={18} className="shrink-0 mt-0.5" /> <span>{error}</span>
         </div>
       )}
 
       {dry && !result && (
         <div
-          className={`mt-4 rounded-xl p-4 border text-sm ${dry.ok ? 'bg-green-50 border-green-200 text-green-900' : 'bg-red-50 border-red-200 text-red-900'}`}
+          className="mt-4 border-t border-[#E5E7EB] pt-4 text-sm text-gray-700"
         >
-          <div className="flex items-center gap-2 font-bold mb-2">
+          <div className={`flex items-center gap-2 font-bold mb-2 ${dry.ok ? 'text-[#15803D]' : 'text-red-600'}`}>
             {dry.ok ? <ShieldCheck size={18} /> : <AlertTriangle size={18} />}
             {dry.ok ? 'File checked: safe to restore' : 'This file has problems: it cannot be restored'}
           </div>
@@ -190,7 +190,7 @@ export default function RestoreBackupPanel() {
             </span>
           </label>
           <label
-            className={`flex gap-3 p-4 rounded-xl border cursor-pointer ${mode === 'replace' ? 'bg-red-50 border-red-500 ring-1 ring-red-500' : 'bg-white border-[#E5E7EB]'}`}
+            className={`flex gap-3 p-4 rounded-xl border cursor-pointer ${mode === 'replace' ? 'bg-white border-red-500' : 'bg-white border-[#E5E7EB]'}`}
           >
             <input type="radio" name="restoreMode" checked={mode === 'replace'} onChange={() => setMode('replace')} className="w-5 h-5 mt-0.5" />
             <span>
@@ -204,7 +204,7 @@ export default function RestoreBackupPanel() {
           </label>
 
           {mode === 'replace' && (
-            <div className="p-4 bg-red-50 rounded-xl border border-red-100">
+            <div className="border-t border-[#E5E7EB] pt-4">
               <label className="flex gap-2 text-sm text-red-900 mb-3 cursor-pointer">
                 <input type="checkbox" checked={haveBackup} onChange={(e) => setHaveBackup(e.target.checked)} className="w-4 h-4 mt-0.5" />
                 <span>I have just made a Backup of the current data and saved it safely.</span>
@@ -236,9 +236,9 @@ export default function RestoreBackupPanel() {
 
       {result && (
         <div
-          className={`mt-4 rounded-xl p-4 border text-sm ${result.ok ? 'bg-green-50 border-green-200 text-green-900' : 'bg-amber-50 border-amber-300 text-amber-900'}`}
+          className="mt-4 border-t border-[#E5E7EB] pt-4 text-sm text-gray-700"
         >
-          <div className="flex items-center gap-2 font-bold mb-2">
+          <div className={`flex items-center gap-2 font-bold mb-2 ${result.ok ? 'text-[#15803D]' : 'text-[#B45309]'}`}>
             {result.ok ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}
             {result.ok ? 'Restore complete and verified' : 'Restore finished, but the check found problems'}
           </div>

@@ -49,7 +49,7 @@ export default async function Login({
 
         <form action={signIn} className="flex flex-col gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="email">Email / ID</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="email">Email</label>
             <div className="relative">
               <Mail size={17} strokeWidth={2} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] pointer-events-none" />
               <input
@@ -69,13 +69,13 @@ export default async function Login({
             <PasswordInput name="password" />
           </div>
 
-          <SubmitButton>Log In</SubmitButton>
-
           {message && (
-            <p className="mt-4 text-center text-red-600 text-sm font-medium">
+            <p role="alert" className="-mb-2 text-center text-sm text-red-600">
               {message}
             </p>
           )}
+
+          <SubmitButton pendingText="Signing in...">Log In</SubmitButton>
         </form>
       </div>
     </main>

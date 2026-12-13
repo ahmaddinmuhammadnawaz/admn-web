@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Search, X, MapPin, Phone, ChevronRight, Users, User, Folder, ArrowUpDown } from 'lucide-react'
+import { Search, X, ChevronRight, Users, Folder, ArrowUpDown } from 'lucide-react'
 
 interface DashboardClientProps {
   initialaccounts: any[]
@@ -91,27 +91,33 @@ export default function DashboardClient({ initialaccounts, folders = [], stats, 
       {/* Interactive Stats Row - ONLY SHOW IF NOT IN FOLDER VIEW */}
       {!isFolderView && stats && (
         <div className="flex flex-wrap gap-3 mb-6">
-          <button 
-            type="button"
-            onClick={() => setStatusFilter('Active')}
-            className={`cursor-pointer rounded-2xl p-4 sm:p-5 border shadow-sm shrink-0 min-w-[72px] text-center transition-all ${
-              statusFilter === 'Active' ? 'bg-white border-[#16A34A] ring-1 ring-[#16A34A]' : 'bg-white border-[#E5E7EB] hover:border-[#131924]'
-            }`}
-          >
-            <p className="text-lg sm:text-xl font-bold text-gray-900 tnum">{stats.activeCount}</p>
-            <p className="text-xs text-gray-500 font-medium mt-1">Active</p>
-          </button>
-          
-          <button 
-            type="button"
-            onClick={() => setStatusFilter('Closed')}
-            className={`cursor-pointer rounded-2xl p-4 sm:p-5 border shadow-sm shrink-0 min-w-[72px] text-center transition-all ${
-              statusFilter === 'Closed' ? 'bg-white border-[#6B7280] ring-1 ring-[#6B7280]' : 'bg-white border-[#E5E7EB] hover:border-[#131924]'
-            }`}
-          >
-            <p className="text-lg sm:text-xl font-bold text-gray-900 tnum">{stats.closedCount}</p>
-            <p className="text-xs text-gray-500 font-medium mt-1">Closed</p>
-          </button>
+          {/* Active / Closed switch: stretches to the same height as the other cards */}
+          <div className="flex shrink-0 gap-1 rounded-2xl border border-[#E5E7EB] bg-white p-1.5 shadow-sm">
+            {([
+              ['Active', stats.activeCount],
+              ['Closed', stats.closedCount],
+            ] as const).map(([status, count]) => {
+              const selected = statusFilter === status
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setStatusFilter(status)}
+                  aria-pressed={selected}
+                  className={`flex min-w-[64px] cursor-pointer flex-col items-center justify-center rounded-xl px-3 transition-colors sm:min-w-[76px] ${
+                    !selected
+                      ? 'text-gray-500 hover:bg-gray-50'
+                      : status === 'Active'
+                      ? 'bg-green-50 text-[#16A34A] ring-1 ring-inset ring-[#16A34A]'
+                      : 'bg-gray-100 text-gray-700 ring-1 ring-inset ring-[#6B7280]'
+                  }`}
+                >
+                  <span className="text-lg sm:text-xl font-bold tnum text-gray-900">{count}</span>
+                  <span className="text-xs font-medium mt-1">{status}</span>
+                </button>
+              )
+            })}
+          </div>
           
           <Link 
             href="/history?source=ledger"
@@ -164,7 +170,7 @@ export default function DashboardClient({ initialaccounts, folders = [], stats, 
       )}
 
       {/* Search & Folder Toolbar */}
-      <div className={`bg-white rounded-2xl border border-[#E5E7EB] shadow-sm ${isFolderView ? 'p-3 mb-4' : 'p-4 mb-6'}`}>
+      <div className={isFolderView ? 'bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-3 mb-4' : 'mb-6'}>
         <div className={isFolderView ? 'flex flex-col sm:flex-row gap-2.5' : ''}>
           <div className="relative flex-1">
             <Search size={17} strokeWidth={2} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] pointer-events-none" />
@@ -173,7 +179,7 @@ export default function DashboardClient({ initialaccounts, folders = [], stats, 
               placeholder="Search name, area, phone, father name..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className={`w-full bg-[#F7F8FA] pl-10 pr-10 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#131924] text-sm ${isFolderView ? 'py-2.5' : 'py-3'}`}
+              className={`w-full pl-10 pr-10 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#131924] text-sm ${isFolderView ? 'bg-[#F7F8FA] py-2.5' : 'bg-white border border-[#E5E7EB] py-3'}`}
             />
             {searchQuery !== '' && (
               <button
@@ -310,7 +316,6 @@ export default function DashboardClient({ initialaccounts, folders = [], stats, 
                           <h2 className="font-bold text-lg text-gray-800 line-clamp-2">{account.name}</h2>
                           {account.father_name && (
                             <p className="text-xs text-gray-500 mt-0.5 flex items-center gap-1 truncate">
-                              <User size={12} strokeWidth={2} className="shrink-0" />
                               S/O {account.father_name}
                             </p>
                           )}
@@ -333,18 +338,10 @@ export default function DashboardClient({ initialaccounts, folders = [], stats, 
                       {/* Bottom: Location & Phone info */}
                       <div className="flex items-center justify-between text-xs text-gray-500 pt-2 border-t border-gray-100">
                         <div className="flex items-center gap-3 truncate">
-                          <span className="flex items-center gap-1 truncate">
-                            <MapPin size={12} strokeWidth={2} className="shrink-0" />
-                            {account.area || 'No location'}
-                          </span>
-                          {account.phone && (
-                            <span className="flex items-center gap-1 truncate">
-                              <Phone size={12} strokeWidth={2} className="shrink-0" />
-                              {account.phone}
-                            </span>
-                          )}
+                          {account.area && <span className="truncate">{account.area}</span>}
+                          {account.phone && <span className="truncate tnum">{account.phone}</span>}
                         </div>
-                        <ChevronRight size={16} strokeWidth={2} className="text-gray-300 group-hover:text-[#131924] transition-colors shrink-0 ml-2" />
+                        <ChevronRight size={16} strokeWidth={2} className="text-gray-300 group-hover:text-[#131924] transition-colors shrink-0 ml-auto pl-2 box-content" />
                       </div>
 
                     </div>

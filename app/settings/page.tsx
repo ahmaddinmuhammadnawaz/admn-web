@@ -63,13 +63,13 @@ export default async function SettingsPage({
             <ArrowLeft size={24} strokeWidth={2.25} />
           </Link>
           <h1 className="text-2xl sm:text-3xl font-bold text-white">Settings</h1>
+          {error && <p role="alert" className="mt-2 text-sm font-medium text-red-300">{error}</p>}
+          {success && <p role="status" className="mt-2 text-sm font-medium text-green-300">{success}</p>}
         </div>
       </div>
 
       <div className="flex-1 p-4 md:p-6 lg:p-8 max-w-2xl mx-auto w-full -mt-12 sm:-mt-16 pb-20">
         
-        {error && <div className="mb-4 p-4 bg-red-50 text-red-700 rounded-2xl text-sm font-medium border border-red-100 shadow-sm">{error}</div>}
-        {success && <div className="mb-4 p-4 bg-green-50 text-green-700 rounded-2xl text-sm font-medium border border-green-100 shadow-sm">{success}</div>}
 
         <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#E5E7EB] shadow-sm p-5 sm:p-8 mb-6">
           <div className="flex items-center gap-3 mb-6">

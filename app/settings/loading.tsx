@@ -20,10 +20,21 @@ export default function SettingsLoading() {
             <div className="w-10 h-10 bg-gray-200 rounded-lg"></div>
             <div className="h-6 w-40 bg-gray-200 rounded"></div>
           </div>
-          <div className="flex flex-col gap-3">
-            <div className="h-12 w-full bg-gray-100 rounded-xl"></div>
-            <div className="h-12 w-full bg-gray-100 rounded-xl"></div>
-            <div className="h-12 w-full sm:w-40 bg-gray-300 rounded-xl mt-2"></div>
+          <div className="flex flex-col gap-5">
+            {/* Month selector */}
+            <div>
+              <div className="h-4 w-40 bg-gray-200 rounded mb-3"></div>
+              <div className="h-12 w-full rounded-xl border border-[#E5E7EB] flex items-center justify-between px-4">
+                <div className="h-4 w-4 bg-gray-200 rounded"></div>
+                <div className="h-4 w-24 bg-gray-200 rounded"></div>
+                <div className="h-4 w-4 bg-gray-200 rounded"></div>
+              </div>
+            </div>
+            <div className="border-t border-[#E5E7EB] pt-4">
+              <div className="h-4 w-44 bg-gray-200 rounded mb-2"></div>
+              <div className="h-4 w-3/4 bg-gray-100 rounded"></div>
+            </div>
+            <div className="h-14 w-full bg-gray-300 rounded-xl mt-4"></div>
           </div>
         </div>
         
@@ -34,12 +45,16 @@ export default function SettingsLoading() {
             <div className="h-6 w-36 bg-gray-200 rounded"></div>
           </div>
           <div className="h-4 w-44 bg-gray-200 rounded mb-3"></div>
-          <div className="flex flex-wrap gap-3 mb-5">
-            <div className="h-[42px] w-24 bg-gray-100 rounded-xl"></div>
-            <div className="h-[42px] w-20 bg-gray-100 rounded-xl"></div>
-            <div className="h-[42px] w-20 bg-gray-100 rounded-xl"></div>
+          {/* Year list */}
+          <div className="mb-5 divide-y divide-[#E5E7EB] rounded-xl border border-[#E5E7EB]">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="flex h-11 items-center justify-between px-4">
+                <div className="h-4 w-20 bg-gray-200 rounded"></div>
+                <div className="h-4 w-4 bg-gray-100 rounded"></div>
+              </div>
+            ))}
           </div>
-          <div className="h-12 w-full bg-gray-300 rounded-xl"></div>
+          <div className="h-14 w-full bg-gray-300 rounded-xl"></div>
         </div>
 
         {/* 1. Change Password Card Skeleton */}
