@@ -120,7 +120,7 @@ export default async function DeletedAccountsPage() {
                       )}
                     </div>
                     <p className="text-xs text-gray-400 mt-1.5">
-                      Deleted {new Date(account.deleted_at).toLocaleDateString('en-GB')}
+                      Deleted {new Date(account.deleted_at).toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi' })}
                       {account.status === 'Closed' ? ' · was Closed' : ''}
                     </p>
                   </Link>

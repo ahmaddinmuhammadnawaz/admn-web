@@ -26,8 +26,10 @@ export async function registerAccountDocument(
   if (!user) return { success: false, error: 'Unauthorized' }
 
   const validId = new RegExp(`^${UUID}$`, 'i').test(accountId)
+  // Check the id first: it is used inside a RegExp below
+  if (!validId) return { success: false, error: 'Invalid file path' }
   const validPath = new RegExp(`^${accountId}/${UUID}\\.jpg$`, 'i').test(storagePath)
-  if (!validId || !validPath) return { success: false, error: 'Invalid file path' }
+  if (!validPath) return { success: false, error: 'Invalid file path' }
 
   if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > 5 * 1024 * 1024) {
     await supabase.storage.from(BUCKET).remove([storagePath])

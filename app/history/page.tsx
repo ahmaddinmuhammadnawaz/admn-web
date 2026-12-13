@@ -1,10 +1,10 @@
 import { createClient } from '@/utils/supabase/server'
 import Link from 'next/link'
-import { Fragment } from 'react'
 import { ArrowLeft, Receipt } from 'lucide-react'
 import PrintButton from '@/components/PrintButton'
 import { getYearFilter } from '@/utils/year-filter'
 import YearFilter from '@/components/YearFilter'
+import OutstandingTotals from '@/components/OutstandingTotals'
 
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ source?: string }> }) {
   const { source } = await searchParams
@@ -35,13 +35,6 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const summaryList = [...(summaries || [])].sort((a: any, b: any) =>
     String(a.name).localeCompare(String(b.name))
   )
-  const { data: deletedRows } = await supabase.from('accounts').select('id').not('deleted_at', 'is', null)
-  const deletedIds = new Set((deletedRows ?? []).map((r: any) => r.id))
-  const orderedList: any[] = [
-    ...summaryList.filter((x: any) => !deletedIds.has(x.account_id)),
-    ...summaryList.filter((x: any) => deletedIds.has(x.account_id)),
-  ]
-  const firstDeletedId = orderedList.find((x: any) => deletedIds.has(x.account_id))?.account_id
   summaryList.forEach(summary => {
     // FIX: Base outstanding totals on the net balance, not lifetime volume
     const bal = Number(summary.balance) || 0
@@ -76,21 +69,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
             <h1 className="text-2xl sm:text-3xl font-bold text-white">Outstanding</h1>
           </div>
 
-          <div className="flex flex-col gap-3 sm:gap-4">
-            <div className="bg-[#2A313C]/50 backdrop-blur-sm rounded-2xl p-5 sm:p-6 border border-white/10 shadow-sm flex flex-col justify-center">
-              <div className="flex items-center gap-2 mb-2 sm:mb-3">
-                <p className="text-white/60 text-xs sm:text-sm font-medium uppercase tracking-wider">Total Debit</p>
-              </div>
-              <p className="text-2xl sm:text-3xl md:text-4xl font-bold text-[#FCA5A5] tnum truncate">{formattedTotalDebit}</p>
-            </div>
-
-           <div className="bg-[#2A313C]/50 backdrop-blur-sm rounded-2xl p-5 sm:p-6 border border-white/10 shadow-sm flex flex-col justify-center">
-              <div className="flex items-center gap-2 mb-2 sm:mb-3">
-                <p className="text-white/60 text-xs sm:text-sm font-medium uppercase tracking-wider">Total Credit</p>
-              </div>
-              <p className="text-2xl sm:text-3xl md:text-4xl font-bold text-[#6EE7A8] tnum truncate">{formattedTotalCredit}</p>
-            </div>
-          </div>
+          <OutstandingTotals totalDebit={formattedTotalDebit} totalCredit={formattedTotalCredit} />
         </div>
       </div>
 
@@ -133,7 +112,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                 </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E7EB]">
-                {orderedList.map((summary: any) => {
+                {summaryList.map((summary: any) => {
                     const bal = Number(summary.balance) || 0
                     const debit = Number(summary.total_debit) || 0
                     const credit = Number(summary.total_credit) || 0
@@ -148,15 +127,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     const balanceColor = bal > 0 ? 'text-[#DC2626]' : bal < 0 ? 'text-[#16A34A]' : 'text-gray-900'
 
                     return (
-                    <Fragment key={summary.account_id}>
-                    {summary.account_id === firstDeletedId && (
-                      <tr className="bg-[#F7F8FA]">
-                        <td colSpan={carry ? 5 : 4} className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                          Deleted accounts
-                        </td>
-                      </tr>
-                    )}
-                    <tr className="hover:bg-gray-50 transition-colors divide-x divide-[#E5E7EB]">
+                                        <tr key={summary.account_id} className="hover:bg-gray-50 transition-colors divide-x divide-[#E5E7EB]">
                         <td className="px-5 py-4 text-sm font-bold text-[#131924] whitespace-nowrap">
                           {summary.name}
                         </td>
@@ -177,7 +148,6 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                           </span>
                         </td>
                     </tr>
-                    </Fragment>
                     )
                 })}
                 </tbody>

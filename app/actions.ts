@@ -5,6 +5,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { fiscalYearOf, getFiscalStartMonth } from '@/utils/fiscal'
+import { isRealDate } from '@/utils/date'
+import { getAdminUser } from '@/utils/admin-session'
 export async function addaccount(formData: FormData) {
   const supabase = await createClient()
   const folderId = formData.get('folder_id') as string
@@ -40,12 +42,12 @@ export async function signOut() {
 
 export async function toggleAccountStatus(
   accountId: string,
-  currentStatus: string
+  newStatus: 'Active' | 'Closed'
 ): Promise<{ error?: string }> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Unauthorized' }
-  const newStatus = currentStatus === 'Active' ? 'Closed' : 'Active'
+  if (newStatus !== 'Active' && newStatus !== 'Closed') return { error: 'Invalid status' }
 
   // The database enforces the closing rules (migration 015):
   // all entries transferred to the ledger AND ledger balance = 0.
@@ -70,7 +72,10 @@ export async function changePassword(formData: FormData) {
   const newPassword = formData.get('newPassword') as string
   const confirmPassword = formData.get('confirmPassword') as string
   if (newPassword !== confirmPassword) {
-    return redirect('/settings?error=Passwords do not match')
+    return redirect('/settings?error=' + encodeURIComponent('Passwords do not match'))
+  }
+  if (!newPassword || newPassword.length < 6) {
+    return redirect('/settings?error=' + encodeURIComponent('New password must be at least 6 characters'))
   }
   // Verify the old password is correct
   const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -78,7 +83,7 @@ export async function changePassword(formData: FormData) {
     password: oldPassword,
   })
   if (signInError) {
-    return redirect('/settings?error=Old password is incorrect')
+    return redirect('/settings?error=' + encodeURIComponent('Old password is incorrect'))
   }
   // Set the new password
   const { error: updateError } = await supabase.auth.updateUser({
@@ -87,7 +92,7 @@ export async function changePassword(formData: FormData) {
   if (updateError) {
     return redirect(`/settings?error=${encodeURIComponent(updateError.message)}`)
   }
-  return redirect('/settings?success=Password updated successfully')
+  return redirect('/settings?success=' + encodeURIComponent('Password updated successfully'))
 }
 
 export async function deleteAccount(accountId: string): Promise<{ error: string } | void> {
@@ -149,8 +154,8 @@ export async function editaccount(accountId: string, formData: FormData) {
   const folderId = formData.get('folder_id') as string
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) throw new Error('Unauthorized')
-  const name = formData.get('name') as string
-  if (!name || !name.trim()) throw new Error('Account name is required')
+  const name = String(formData.get('name') ?? '').trim()
+  if (!name) throw new Error('Account name is required')
   const { error } = await supabase.from('accounts').update({
     name,
     father_name: (formData.get('father_name') as string) || null,
@@ -170,80 +175,6 @@ export async function editaccount(accountId: string, formData: FormData) {
   revalidatePath('/ledger')
   revalidatePath(`/account/${accountId}`)
 }
-export async function exportData() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error('Unauthorized')
-
-  const PAGE = 1000
-
-  async function fetchAll(table: string) {
-    const rows: Record<string, unknown>[] = []
-    const seenIds = new Set<string>()
-    let from = 0
-
-    while (true) {
-      const { data, error } = await supabase
-        .from(table)
-        .select('*')
-        .order('id', { ascending: true })
-        .range(from, from + PAGE - 1)
-
-      if (error) throw new Error(`Export failed on ${table}: ${error.message}`)
-      if (!data || data.length === 0) break
-
-      for (const row of data) {
-        const id = row.id != null ? String(row.id) : null
-        if (id && seenIds.has(id)) continue
-        if (id) seenIds.add(id)
-        rows.push(row)
-      }
-
-      if (data.length < PAGE) break
-      from += PAGE
-    }
-
-    return rows
-  }
-
-  const [folders, accounts, entries, dailyPages, dailyEntries, daybookPages, daybookEntries, accountDocuments] =
-    await Promise.all([
-      fetchAll('folders'),
-      fetchAll('accounts'),
-      fetchAll('ledger_entries'),
-      fetchAll('daily_pages'),
-      fetchAll('daily_entries'),
-      fetchAll('daybook_pages'),
-      fetchAll('daybook_entries'),
-      fetchAll('account_documents'),
-    ])
-
-  return JSON.stringify({
-    version: 5,
-    timestamp: new Date().toISOString(),
-    counts: {
-      folders: folders.length,
-      accounts: accounts.length,
-      ledger_entries: entries.length,
-      daily_pages: dailyPages.length,
-      daily_entries: dailyEntries.length,
-      daybook_pages: daybookPages.length,
-      daybook_entries: daybookEntries.length,
-      account_documents: accountDocuments.length,
-    },
-    folders,
-    accounts,
-    entries,
-    dailyPages,
-    dailyEntries,
-    daybookPages,
-    daybookEntries,
-    accountDocuments,
-  })
-}
-
-
-
 const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5])
 
 const BACKUP_SECTIONS: readonly {
@@ -402,80 +333,6 @@ function validateAndSanitizeBackup(
   return { error: null, sanitized }
 }
 
-export async function importData(formData: FormData) {
-  const supabase = await createClient()
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) redirect('/settings?error=Unauthorized')
-
-  const errorMessage = await (async (): Promise<string | null> => {
-    try {
-      const file = formData.get('backupFile') as File | null
-      const rawMode = formData.get('importMode')
-      const importMode = rawMode === 'replace' ? 'replace' : rawMode === 'merge' ? 'merge' : null
-      if (!file) return 'No file uploaded'
-      if (!importMode) return 'Invalid import mode'
-
-      const fileContent = await file.text()
-      const parsedData: unknown = JSON.parse(fileContent)
-
-      const validation = validateAndSanitizeBackup(parsedData)
-      if (validation.error !== null) return validation.error
-
-      // In replace mode, remember which picture files exist now so that files the
-      // backup does not know about can be cleaned up after a successful restore.
-      const oldPaths: string[] = []
-      if (importMode === 'replace') {
-        for (let from = 0; ; from += 1000) {
-          const { data: docRows } = await supabase
-            .from('account_documents')
-            .select('storage_path')
-            .order('id', { ascending: true })
-            .range(from, from + 999)
-          if (!docRows || docRows.length === 0) break
-          oldPaths.push(...docRows.map((r) => r.storage_path))
-          if (docRows.length < 1000) break
-        }
-      }
-
-      const adminDb = createAdminClient()
-      const { error } = await adminDb.rpc('restore_backup', {
-        p_backup: validation.sanitized,
-        p_mode: importMode,
-      })
-      if (error) {
-        console.error('Restore backup RPC failed:', error)
-        return 'Failed to restore backup. Please check the backup file and try again.'
-      }
-
-      if (importMode === 'replace' && oldPaths.length > 0) {
-        try {
-          const keep = new Set(
-            (validation.sanitized.accountDocuments ?? []).map((r) => String(r.storage_path))
-          )
-          const orphans = oldPaths.filter((p) => !keep.has(p))
-          for (let i = 0; i < orphans.length; i += 100) {
-            await supabase.storage.from('account-documents').remove(orphans.slice(i, i + 100))
-          }
-        } catch (cleanupErr) {
-          console.error('Picture cleanup after restore failed:', cleanupErr)
-        }
-      }
-
-      return null
-    } catch (error) {
-      console.error("Import error:", error)
-      return 'Invalid backup file or import failed'
-    }
-  })()
-
-  if (errorMessage) {
-    redirect(`/settings?error=${encodeURIComponent(errorMessage)}`)
-  }
-
-  revalidatePath('/', 'layout')
-  redirect('/settings?success=Data+restored+successfully')
-}
-
 export async function setYearFilter(formData: FormData) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -490,6 +347,8 @@ export async function setYearFilter(formData: FormData) {
     // Save as a comma-separated string (e.g., "2024,2025")
     cookieStore.set('selected_year', years.join(','), { path: '/', maxAge: 60 * 60 * 24 * 365 })
   }
+  // Picking years here never turns carry-forward on, so clear any old setting
+  cookieStore.set('carry_forward', '0', { path: '/', maxAge: 60 * 60 * 24 * 365 })
   revalidatePath('/', 'layout')
   redirect('/settings?success=Financial years updated successfully')
 }
@@ -503,17 +362,18 @@ export async function setFiscalYearStart(formData: FormData) {
     return redirect('/settings?error=Please choose a valid start month')
   }
 
+  let saved = false
   try {
     const adminDb = createAdminClient()
     const { error } = await adminDb
       .from('app_settings')
       .upsert({ key: 'fy_start_month', value: String(month), updated_at: new Date().toISOString() })
-    if (error) {
-      console.error('Error saving fiscal year start:', error)
-      return redirect('/settings?error=' + encodeURIComponent('Could not save the financial year. Please try again.'))
-    }
+    if (error) console.error('Error saving fiscal year start:', error)
+    else saved = true
   } catch (err) {
     console.error('Error saving fiscal year start:', err)
+  }
+  if (!saved) {
     return redirect('/settings?error=' + encodeURIComponent('Could not save the financial year. Please try again.'))
   }
 
@@ -530,9 +390,9 @@ export async function createFolder(formData: FormData) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
-  const { error } = await supabase.from('folders').insert({
-    name: formData.get('name') as string,
-  })
+  const name = String(formData.get('name') ?? '').trim()
+  if (!name) throw new Error('Folder name is required')
+  const { error } = await supabase.from('folders').insert({ name })
   if (error) {
     console.error('Error creating folder:', error)
     throw new Error('Failed to create folder')
@@ -592,7 +452,8 @@ export async function editFolder(folderId: string, formData: FormData) {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { error: 'You must be logged in to do this.' }
-    const newName = formData.get('name') as string
+    const newName = String(formData.get('name') ?? '').trim()
+    if (!newName) return { error: 'Folder name is required.' }
     const { error } = await supabase
 
       .from('folders')
@@ -629,22 +490,8 @@ export async function deleteFolder(folderId: string) {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { error: 'You must be logged in to do this.' }
 
-    // explicitly detach all accounts so they return to the home screen
-    const { error: detachError } = await supabase
-      .from('accounts')
-      .update({ folder_id: null })
-      .eq('folder_id', folderId)
-
-    if (detachError) {
-      console.error('Database Error:', detachError)
-      return { error: 'Could not detach accounts, folder was not deleted' }
-    }
-
-    const { error } = await supabase
-      .from('folders')
-      .delete()
-      .eq('id', folderId)
-
+    // Detaches the accounts and deletes the folder in one transaction (migration 018)
+    const { error } = await supabase.rpc('delete_folder', { p_folder_id: folderId })
     if (error) {
       console.error('Database Error:', error)
       return { error: 'Failed to delete the folder. Please try again.' }
@@ -664,7 +511,7 @@ export async function createDailyPage(formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Unauthorized' }
   const date = String(formData.get('date') ?? '')
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
+  if (!isRealDate(date)) {
     return { error: 'Please choose a valid date.' }
   }
 
@@ -912,7 +759,7 @@ export async function createDaybookPage(formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Unauthorized' }
   const date = String(formData.get('date') ?? '')
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
+  if (!isRealDate(date)) {
     return { error: 'Please choose a valid date.' }
   }
 
@@ -1035,4 +882,239 @@ export async function getYearOptions(): Promise<string[]> {
   const start = Number.isNaN(earliest) ? currentYear - 1 : Math.min(earliest, currentYear - 1)
   const end = currentYear + 1
   return Array.from({ length: end - start + 1 }, (_, i) => String(end - i))
+}
+
+// ---------------------------------------------------------------------------
+// Browser-driven restore. The browser sends only tiny requests here; the big
+// files (backup JSON, pictures) travel straight to Supabase Storage, so the
+// Netlify 6 MB request limit never applies.
+// ---------------------------------------------------------------------------
+const RESTORE_STAGING_BUCKET = 'restore-staging'
+const RESTORE_PICTURE_BUCKET = 'account-documents'
+const RESTORE_PICTURE_PATH_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/i
+
+type RestoreFail = { ok: false; error: string }
+const RESTORE_LOCKED = 'Restore is locked. Open /admin, unlock with the admin passphrase, then try the restore again.'
+
+async function restoreRequireUser() {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  return { supabase, user }
+}
+
+function restoreCleanPaths(paths: unknown, max: number): string[] | null {
+  if (!Array.isArray(paths) || paths.length > max) return null
+  if (!paths.every((p) => typeof p === 'string' && RESTORE_PICTURE_PATH_RE.test(p))) return null
+  return paths as string[]
+}
+
+// 1. A one-time upload slot for the backup's data.json (private bucket).
+export async function prepareRestoreUpload(): Promise<{ ok: true; path: string; token: string } | RestoreFail> {
+  const { user } = await restoreRequireUser()
+  if (!user) return { ok: false, error: 'Unauthorized' }
+  if (!(await getAdminUser())) return { ok: false, error: RESTORE_LOCKED }
+  try {
+    const admin = createAdminClient()
+    const { data: bucket } = await admin.storage.getBucket(RESTORE_STAGING_BUCKET)
+    if (!bucket) {
+      const { error } = await admin.storage.createBucket(RESTORE_STAGING_BUCKET, {
+        public: false,
+        fileSizeLimit: 45 * 1024 * 1024,
+      })
+      if (error && !/already exists/i.test(error.message)) {
+        return { ok: false, error: `Could not prepare restore storage: ${error.message}` }
+      }
+    }
+    // Remove leftovers of an earlier failed attempt.
+    const folder = `restore/${user.id}`
+    const { data: old } = await admin.storage.from(RESTORE_STAGING_BUCKET).list(folder, { limit: 100 })
+    if (old && old.length > 0) {
+      await admin.storage.from(RESTORE_STAGING_BUCKET).remove(old.map((f) => `${folder}/${f.name}`))
+    }
+    const path = `${folder}/${crypto.randomUUID()}.json`
+    const { data, error } = await admin.storage.from(RESTORE_STAGING_BUCKET).createSignedUploadUrl(path)
+    if (error || !data) return { ok: false, error: `Could not create upload slot: ${error?.message ?? 'unknown error'}` }
+    return { ok: true, path, token: data.token }
+  } catch (err) {
+    console.error('prepareRestoreUpload failed:', err)
+    return { ok: false, error: 'Could not prepare the restore.' }
+  }
+}
+
+// 2. Which of these pictures are NOT in storage yet?
+export async function listMissingPictures(paths: string[]): Promise<{ ok: true; missing: string[] } | RestoreFail> {
+  const { user } = await restoreRequireUser()
+  if (!user) return { ok: false, error: 'Unauthorized' }
+  const clean = restoreCleanPaths(paths, 200)
+  if (!clean) return { ok: false, error: 'A picture path is not in the expected format.' }
+  try {
+    const admin = createAdminClient()
+    const byFolder = new Map<string, string[]>()
+    for (const p of clean) {
+      const folder = p.split('/')[0]
+      byFolder.set(folder, [...(byFolder.get(folder) ?? []), p])
+    }
+    const missing: string[] = []
+    for (const [folder, list] of byFolder) {
+      const { data, error } = await admin.storage.from(RESTORE_PICTURE_BUCKET).list(folder, { limit: 1000 })
+      if (error) return { ok: false, error: `Could not check pictures: ${error.message}` }
+      const existing = new Set((data ?? []).map((f) => `${folder}/${f.name}`))
+      for (const p of list) if (!existing.has(p)) missing.push(p)
+    }
+    return { ok: true, missing }
+  } catch (err) {
+    console.error('listMissingPictures failed:', err)
+    return { ok: false, error: 'Could not check pictures.' }
+  }
+}
+
+// 3. One-time signed upload links, so the browser can put pictures straight
+//    into storage (this skips the per-account storage rules, which would
+//    otherwise block a restore once an account already has its picture rows).
+export async function createPictureUploadTargets(
+  paths: string[]
+): Promise<{ ok: true; targets: { path: string; token: string }[] } | RestoreFail> {
+  const { user } = await restoreRequireUser()
+  if (!user) return { ok: false, error: 'Unauthorized' }
+  const clean = restoreCleanPaths(paths, 50)
+  if (!clean) return { ok: false, error: 'A picture path is not in the expected format.' }
+  try {
+    const admin = createAdminClient()
+    const targets: { path: string; token: string }[] = []
+    for (const path of clean) {
+      const { data, error } = await admin.storage.from(RESTORE_PICTURE_BUCKET).createSignedUploadUrl(path)
+      if (error || !data) return { ok: false, error: `Could not create upload link: ${error?.message ?? 'unknown error'}` }
+      targets.push({ path, token: data.token })
+    }
+    return { ok: true, targets }
+  } catch (err) {
+    console.error('createPictureUploadTargets failed:', err)
+    return { ok: false, error: 'Could not create picture upload links.' }
+  }
+}
+
+// 4. The restore itself: reads the staged data.json from storage, validates it
+//    with the same validator as the old restore, then runs restore_backup.
+export async function runStagedRestore(
+  stagedPath: string,
+  mode: 'merge' | 'replace'
+): Promise<{ ok: true } | RestoreFail> {
+  const { supabase, user } = await restoreRequireUser()
+  if (!user) return { ok: false, error: 'Unauthorized' }
+  if (!(await getAdminUser())) return { ok: false, error: RESTORE_LOCKED }
+  if (mode !== 'merge' && mode !== 'replace') return { ok: false, error: 'Invalid restore mode.' }
+  const pathOk = new RegExp(`^restore/${user.id}/[0-9a-f-]{36}\\.json$`, 'i').test(String(stagedPath))
+  if (!pathOk) return { ok: false, error: 'Invalid staged file.' }
+
+  const admin = createAdminClient()
+  try {
+    const { data: blob, error: dlErr } = await admin.storage.from(RESTORE_STAGING_BUCKET).download(stagedPath)
+    if (dlErr || !blob) return { ok: false, error: 'The uploaded backup file could not be read back.' }
+
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(await blob.text())
+    } catch {
+      return { ok: false, error: 'The backup data is not valid JSON.' }
+    }
+    const validation = validateAndSanitizeBackup(parsed)
+    if (validation.error !== null) return { ok: false, error: validation.error }
+
+    // Replace mode: remember existing picture files so leftovers can be cleaned up.
+    const oldPaths: string[] = []
+    if (mode === 'replace') {
+      for (let from = 0; ; from += 1000) {
+        const { data: docRows } = await supabase
+          .from('account_documents')
+          .select('storage_path')
+          .order('id', { ascending: true })
+          .range(from, from + 999)
+        if (!docRows || docRows.length === 0) break
+        oldPaths.push(...docRows.map((r) => r.storage_path))
+        if (docRows.length < 1000) break
+      }
+    }
+
+    const { error } = await admin.rpc('restore_backup', { p_backup: validation.sanitized, p_mode: mode })
+    if (error) {
+      console.error('Restore backup RPC failed:', error)
+      return { ok: false, error: `The database restore failed and was rolled back: ${error.message}` }
+    }
+
+    if (mode === 'replace' && oldPaths.length > 0) {
+      try {
+        const keep = new Set((validation.sanitized.accountDocuments ?? []).map((r) => String(r.storage_path)))
+        const orphans = oldPaths.filter((p) => !keep.has(p))
+        for (let i = 0; i < orphans.length; i += 100) {
+          await supabase.storage.from(RESTORE_PICTURE_BUCKET).remove(orphans.slice(i, i + 100))
+        }
+      } catch (cleanupErr) {
+        console.error('Picture cleanup after restore failed:', cleanupErr)
+      }
+    }
+
+    revalidatePath('/', 'layout')
+    return { ok: true }
+  } catch (err) {
+    console.error('runStagedRestore failed:', err)
+    return { ok: false, error: 'The restore failed unexpectedly.' }
+  } finally {
+    // The staged file holds personal data: always delete it.
+    await admin.storage.from(RESTORE_STAGING_BUCKET).remove([stagedPath]).catch(() => undefined)
+  }
+}
+
+// 5. App settings (restore_backup does not cover them). Only known keys.
+export async function restoreAppSettings(
+  settings: { key: string; value: string }[]
+): Promise<{ ok: true; applied: number } | RestoreFail> {
+  const { user } = await restoreRequireUser()
+  if (!user) return { ok: false, error: 'Unauthorized' }
+  if (!Array.isArray(settings)) return { ok: false, error: 'Invalid settings.' }
+  const allowed = settings.filter(
+    (s) => s && s.key === 'fy_start_month' && /^(1[0-2]|[1-9])$/.test(String(s.value))
+  )
+  if (allowed.length === 0) return { ok: true, applied: 0 }
+  const admin = createAdminClient()
+  const { error } = await admin.from('app_settings').upsert(
+    allowed.map((s) => ({ key: s.key, value: String(s.value), updated_at: new Date().toISOString() }))
+  )
+  if (error) return { ok: false, error: `Could not restore settings: ${error.message}` }
+  revalidatePath('/', 'layout')
+  return { ok: true, applied: allowed.length }
+}
+
+// 6. After the restore: are the picture files really in storage, with the
+//    recorded sizes?
+export async function checkPicturesInStorage(
+  items: { path: string; size: number | null }[]
+): Promise<{ ok: true; missing: string[]; sizeMismatch: string[] } | RestoreFail> {
+  const { user } = await restoreRequireUser()
+  if (!user) return { ok: false, error: 'Unauthorized' }
+  if (!Array.isArray(items) || items.length > 300) return { ok: false, error: 'Too many items.' }
+  const paths = restoreCleanPaths(items.map((i) => i?.path), 300)
+  if (!paths) return { ok: false, error: 'A picture path is not in the expected format.' }
+  try {
+    const admin = createAdminClient()
+    const folders = new Set(paths.map((p) => p.split('/')[0]))
+    const sizeByPath = new Map<string, number | undefined>()
+    for (const folder of folders) {
+      const { data, error } = await admin.storage.from(RESTORE_PICTURE_BUCKET).list(folder, { limit: 1000 })
+      if (error) return { ok: false, error: `Could not check pictures: ${error.message}` }
+      for (const f of data ?? []) {
+        sizeByPath.set(`${folder}/${f.name}`, (f.metadata as { size?: number } | null)?.size)
+      }
+    }
+    const missing: string[] = []
+    const sizeMismatch: string[] = []
+    for (const item of items) {
+      if (!sizeByPath.has(item.path)) missing.push(item.path)
+      else if (item.size != null && sizeByPath.get(item.path) !== item.size) sizeMismatch.push(item.path)
+    }
+    return { ok: true, missing, sizeMismatch }
+  } catch (err) {
+    console.error('checkPicturesInStorage failed:', err)
+    return { ok: false, error: 'Could not check pictures.' }
+  }
 }

@@ -158,3 +158,8 @@ button, a {
     margin: 14mm 12mm;
   }
 }
+
+/* Stops iOS zooming into inputs on focus, without blocking pinch-zoom */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px !important; }
+}

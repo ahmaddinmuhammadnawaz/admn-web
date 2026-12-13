@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'rea
 import { createPortal } from 'react-dom'
 import { CalendarDays, Check, ChevronDown, Loader2, X } from 'lucide-react'
 import { applyYearFilter, getYearOptions } from '@/app/actions'
-import { MONTH_NAMES, fiscalYearLabel, fiscalYearRange } from '@/utils/fiscal'
+import { MONTH_NAMES, fiscalYearLabel, fiscalYearRange, fiscalYearOf } from '@/utils/fiscal'
 
 const POPOVER_W = 336 // px, desktop popover width
 const GAP = 8 // px, space between trigger and popover / screen edge
@@ -52,10 +52,11 @@ export default function YearFilter({
     getYearOptions()
       .then(setOptions)
       .catch(() => {
-        const y = new Date().getFullYear()
+        const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Karachi' })
+        const y = fiscalYearOf(today, startMonth)
         setOptions([y + 1, y, y - 1].map(String))
       })
-  }, [open, options])
+  }, [open, options, startMonth])
 
   // Desktop = anchored popover, phone = bottom sheet
   useEffect(() => {

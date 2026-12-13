@@ -38,7 +38,7 @@ export default function ToggleStatusButton({
     if (cannotClose || isPending) return
     startTransition(async () => {
       try {
-        const res = await toggleAccountStatus(accountId, currentStatus)
+        const res = await toggleAccountStatus(accountId, isActive ? 'Closed' : 'Active')
         setShowModal(false)
         if (res?.error) setErrorMessage(res.error)
       } catch {

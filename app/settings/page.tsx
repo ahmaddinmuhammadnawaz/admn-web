@@ -1,4 +1,4 @@
-import { changePassword, importData, setYearFilter, setFiscalYearStart } from '@/app/actions'
+import { changePassword, setYearFilter, setFiscalYearStart } from '@/app/actions'
 import Link from 'next/link'
 import { ArrowLeft, KeyRound, CalendarDays } from 'lucide-react'
 import PasswordInput from '@/app/login/PasswordInput'
@@ -121,7 +121,7 @@ export default async function SettingsPage({
           </SettingsForm>
         </div>
 
-        <DataManagementClient importAction={importData} />
+        <DataManagementClient />
       </div>
     </main>
   )

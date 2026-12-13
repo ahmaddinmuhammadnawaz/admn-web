@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { getAdminUser } from '@/utils/admin-session'
+import { isRealDate } from '@/utils/date'
 import UnlockForm from './UnlockForm'
 import ReopenPanel, { type PageRow } from './ReopenPanel'
 import LedgerEditor, { type LedgerRow } from './LedgerEditor'
@@ -20,7 +21,7 @@ const TABS = [
 ] as const
 
 const PAGE_SIZE = 50
-const isDate = (s?: string) => Boolean(s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)))
+const isDate = (s?: string) => Boolean(s && isRealDate(s))
 
 const isDestructive = (a: string) => a.includes('delete') || a.includes('wipe') || a.includes('failed')
 

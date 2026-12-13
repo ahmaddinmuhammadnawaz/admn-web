@@ -9,6 +9,7 @@ import {
   getAdminUser,
   startAdminSession,
 } from '@/utils/admin-session'
+import { isRealDate } from '@/utils/date'
 
 type Result = { success: true; message?: string } | { success?: false; error: string }
 const SESSION_ERR = 'Admin session expired. Reload the page and unlock again.'
@@ -24,6 +25,40 @@ async function audit(actor: Admin, action: string, details: Record<string, unkno
 }
 
 /* ---------- session ---------- */
+const MAX_ATTEMPTS = 5
+const WINDOW_MS = 15 * 60 * 1000
+
+// Each try is recorded BEFORE the passphrase is checked, so parallel requests
+// cannot slip past the limit. A successful unlock resets the count.
+// If the log cannot be read or written, the unlock is refused.
+async function reserveUnlockAttempt(actor: string) {
+  const db = createAdminClient()
+  const windowStart = new Date(Date.now() - WINDOW_MS).toISOString()
+  const { data: last, error: lastErr } = await db
+    .from('admin_audit_log')
+    .select('created_at')
+    .eq('actor', actor)
+    .eq('action', 'unlock')
+    .gte('created_at', windowStart)
+    .order('created_at', { ascending: false })
+    .limit(1)
+  if (lastErr) return false
+  const since = last?.[0]?.created_at ?? windowStart
+  const count = async () => {
+    const { count: n, error } = await db
+      .from('admin_audit_log')
+      .select('id', { count: 'exact', head: true })
+      .eq('actor', actor)
+      .eq('action', 'unlock_attempt')
+      .gt('created_at', since)
+    return error || n === null ? Infinity : n
+  }
+  if ((await count()) >= MAX_ATTEMPTS) return false
+  const { error } = await db.from('admin_audit_log').insert({ actor, action: 'unlock_attempt', details: {} })
+  if (error) return false
+  return (await count()) <= MAX_ATTEMPTS
+}
+
 
 export async function unlockAdmin(
   _prev: { error: string | null },
@@ -33,6 +68,9 @@ export async function unlockAdmin(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not signed in.' }
 
+  if (!(await reserveUnlockAttempt(user.email ?? user.id))) {
+    return { error: 'Too many attempts. Wait 15 minutes and try again.' }
+  }
   const ok = checkPassphrase(String(formData.get('passphrase') ?? ''))
   if (!ok) {
     await new Promise((r) => setTimeout(r, 1500)) // slow down guessing
@@ -90,7 +128,7 @@ function parseLedgerForm(fd: FormData) {
     throw new Error('Amount must be a number greater than 0')
   }
   const entry_date = String(fd.get('entry_date') ?? '').trim()
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(entry_date) || Number.isNaN(Date.parse(entry_date))) {
+  if (!isRealDate(entry_date)) {
     throw new Error('A valid date is required')
   }
   return {

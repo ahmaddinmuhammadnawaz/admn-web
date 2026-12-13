@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: 'ADMN',
-  description: 'Your shop description',
+  description: 'Commission shop ledger',
   manifest: '/manifest.json',
   icons: {
     icon: '/favicon.ico',
@@ -28,7 +28,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   themeColor: "#131924",
 };
 
