@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Fingerprint, Loader2 } from 'lucide-react'
+import { KeyRound, Loader2 } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
 
 // Set only on devices where fingerprint login was turned on.
@@ -22,9 +22,9 @@ export default function PasskeyLogin() {
         window.location.replace('/')
         return
       }
-      setError('Fingerprint login did not finish. Try again or use your password.')
+      setError('Quick Login did not finish. Try again or use your password.')
     } catch {
-      setError('Fingerprint login is not available. Use your password.')
+      setError('Quick Login is not available. Use your password.')
     }
     setBusy(false)
   }
@@ -51,8 +51,8 @@ export default function PasskeyLogin() {
         disabled={busy}
         className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl border border-[#131924] text-[#131924] font-bold disabled:opacity-60"
       >
-        {busy ? <Loader2 size={20} className="animate-spin" /> : <Fingerprint size={20} />}
-        Login with fingerprint
+        {busy ? <Loader2 size={20} className="animate-spin" /> : <KeyRound size={20} />}
+        Quick Login
       </button>
       {error && <p role="alert" className="mt-2 text-center text-sm text-red-600">{error}</p>}
     </div>

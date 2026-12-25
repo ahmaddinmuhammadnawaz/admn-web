@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Fingerprint } from 'lucide-react'
+import { KeyRound } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
 import { PASSKEY_FLAG } from './PasskeyLogin'
 
@@ -33,7 +33,7 @@ export default function PasskeySetup() {
         setOn(true)
       }
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Could not set up fingerprint login.')
+      setMessage(err instanceof Error ? err.message : 'Could not set up Quick Login.')
     }
     setBusy(false)
   }
@@ -50,12 +50,12 @@ export default function PasskeySetup() {
     <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#E5E7EB] shadow-sm p-5 sm:p-8 mb-6">
       <div className="flex items-center gap-3 mb-4">
         <div className="bg-[#131924]/5 p-2 rounded-lg">
-          <Fingerprint size={20} className="text-[#131924]" />
+          <KeyRound size={20} className="text-[#131924]" />
         </div>
-        <h2 className="text-lg sm:text-xl font-bold text-gray-900">Fingerprint Login</h2>
+        <h2 className="text-lg sm:text-xl font-bold text-gray-900">Quick Login</h2>
       </div>
       <p className="text-sm text-gray-600 mb-4">
-        {on ? 'Turned on for this device.' : 'Use this device\u2019s fingerprint to log in.'}
+        {on ? 'Turned on for this device.' : 'Log in with your fingerprint or screen lock instead of your password.'}
       </p>
       <button
         type="button"

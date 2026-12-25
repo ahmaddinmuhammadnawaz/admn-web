@@ -11,6 +11,7 @@ interface ConfirmModalProps {
   title: string
   description: string
   confirmText?: string
+  loadingText?: string
   isDestructive?: boolean
   requireWord?: string
   isLoading?: boolean
@@ -24,6 +25,7 @@ export function ConfirmModal({
   title,
   description,
   confirmText = 'Confirm',
+  loadingText = 'Processing...',
   isDestructive = false,
   requireWord,
   isLoading = false,
@@ -105,7 +107,7 @@ export function ConfirmModal({
             }`}
           >
             {isCurrentlyLoading && <Loader2 size={18} className="animate-spin" />}
-            {isCurrentlyLoading ? 'Processing...' : confirmText}
+            {isCurrentlyLoading ? loadingText : confirmText}
           </button>
         </div>
       </div>

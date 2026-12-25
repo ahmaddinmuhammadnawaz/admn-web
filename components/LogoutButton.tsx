@@ -38,6 +38,7 @@ export function LogoutButton() {
         title="Sign Out"
         description="Are you sure you want to log out of your account?"
         confirmText="Log Out"
+        loadingText="Logging out..."
       />
     </>
   )
