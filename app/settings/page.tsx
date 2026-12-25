@@ -7,6 +7,7 @@ import { SubmitButton } from '@/components/SubmitButton'
 import DataManagementClient from './DataManagementClient'
 import YearFilterForm from './YearFilterForm' 
 import FiscalYearForm from './FiscalYearForm'
+import PasskeySetup from '@/components/PasskeySetup'
 import { createClient } from '@/utils/supabase/server'
 import { getYearFilter } from '@/utils/year-filter'
 import { fiscalYearOf } from '@/utils/fiscal'
@@ -120,6 +121,8 @@ export default async function SettingsPage({
             <SubmitButton>Update Password</SubmitButton>
           </SettingsForm>
         </div>
+
+        <PasskeySetup />
 
         <DataManagementClient />
       </div>

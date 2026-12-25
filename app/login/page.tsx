@@ -4,6 +4,7 @@ import Image from 'next/image'
 import { Mail } from 'lucide-react'
 import PasswordInput from './PasswordInput'
 import { SubmitButton } from '@/components/SubmitButton'
+import PasskeyLogin from '@/components/PasskeyLogin'
 
 export default async function Login({
   searchParams,
@@ -77,6 +78,8 @@ export default async function Login({
 
           <SubmitButton pendingText="Signing in...">Log In</SubmitButton>
         </form>
+
+        <PasskeyLogin />
       </div>
     </main>
   )

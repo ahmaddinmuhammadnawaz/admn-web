@@ -12,7 +12,10 @@ export function AutoLogout() {
 
   useEffect(() => {
     // Disable the idle timeout if the user is already on the login screen
-    if (pathname === '/login') return
+    if (pathname === '/login') {
+      localStorage.removeItem('admn_last_activity') // next login starts fresh
+      return
+    }
 
     const KEY = 'admn_last_activity' // shared by all tabs
     let loggingOut = false
@@ -33,7 +36,8 @@ export function AutoLogout() {
       return true
     }
 
-    markActive()
+    // Check before marking active, so reopening the app after 30+ minutes logs out
+    if (!Number(localStorage.getItem(KEY)) || !checkIdle()) markActive()
     timeoutRef.current = setInterval(checkIdle, 30_000)
 
     const events = ['mousemove', 'keydown', 'wheel', 'click', 'scroll', 'touchstart']
