@@ -102,7 +102,7 @@ export function ConfirmModal({
             type="button" // FIX 3: Prevent double-submission conflicts
             onClick={() => onConfirm(typedWord)}
             disabled={isButtonDisabled}
-            className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+            className={`flex-1 flex items-center justify-center gap-2 whitespace-nowrap px-4 py-3 rounded-xl font-bold text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
               isDestructive ? 'bg-[#DC2626] hover:bg-red-700' : 'bg-[#131924] hover:bg-gray-800'
             }`}
           >
