@@ -33,19 +33,19 @@ export default function FolderLoading() {
         {/* Summary row: account count, balance, financial year */}
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="h-[38px] w-28 bg-gray-200 rounded-xl animate-pulse"></div>
-            <div className="h-[38px] w-36 bg-gray-200 rounded-xl animate-pulse"></div>
+            <div className="h-[34px] w-28 bg-gray-200 rounded-xl animate-pulse"></div>
+            <div className="h-[34px] w-36 bg-gray-200 rounded-xl animate-pulse"></div>
           </div>
-          <div className="h-[38px] w-40 bg-gray-200 rounded-full animate-pulse"></div>
+          <div className="h-[38px] w-56 bg-gray-200 rounded-xl animate-pulse"></div>
         </div>
 
         {/* Search + balance filter + sort */}
         <div className="bg-white p-3 rounded-2xl border border-[#E5E7EB] mb-4 shadow-sm">
           <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="h-10 sm:flex-1 bg-[#F7F8FA] rounded-xl animate-pulse"></div>
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="h-10 w-32 bg-[#F7F8FA] border border-[#E5E7EB] rounded-xl animate-pulse"></div>
-              <div className="h-10 w-36 bg-[#F7F8FA] border border-[#E5E7EB] rounded-xl animate-pulse"></div>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+              <div className="h-10 sm:w-36 bg-[#F7F8FA] border border-[#E5E7EB] rounded-xl animate-pulse"></div>
+              <div className="h-10 sm:w-40 bg-[#F7F8FA] border border-[#E5E7EB] rounded-xl animate-pulse"></div>
             </div>
           </div>
         </div>

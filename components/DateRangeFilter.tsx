@@ -123,11 +123,11 @@ export default function DateRangeFilter({
     : 'Date range'
 
   return (
-    <div ref={wrapperRef} className="no-print inline-block">
+    <div ref={wrapperRef} className="no-print inline-block shrink-0">
       <button
         ref={buttonRef}
         onClick={() => setOpen(!open)}
-        className={`flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-semibold border transition-colors ${
+        className={`flex items-center gap-2 whitespace-nowrap px-3.5 py-2 rounded-full text-sm font-semibold border transition-colors ${
           hasActiveFilter
             ? 'bg-[#131924] text-white border-[#131924]'
             : 'bg-white text-[#131924] border-[#E5E7EB] hover:border-[#131924]'

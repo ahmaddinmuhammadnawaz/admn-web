@@ -33,6 +33,11 @@ export default function PasskeyLogin() {
     if (!localStorage.getItem(PASSKEY_FLAG) || prompted.current) return
     prompted.current = true
     setEnabled(true)
+    // After a manual logout, wait for a tap instead of prompting
+    if (sessionStorage.getItem('admn_manual_logout')) {
+      sessionStorage.removeItem('admn_manual_logout')
+      return
+    }
     login() // ask for the fingerprint as soon as the app opens
   }, [])
 

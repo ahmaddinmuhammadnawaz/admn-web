@@ -43,11 +43,12 @@ export default function LedgerPrintButton({
     <button
       onClick={handleClick}
       disabled={isPending}
-      className="no-print flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-semibold bg-white text-[#131924] border border-[#E5E7EB] hover:border-[#131924] transition-colors disabled:opacity-60"
+      className="no-print ml-auto sm:ml-0 flex shrink-0 items-center gap-2 px-3.5 py-2 rounded-full text-sm font-semibold bg-white text-[#131924] border border-[#E5E7EB] hover:border-[#131924] transition-colors disabled:opacity-60"
       title="Print or save as PDF"
+      aria-label="Print"
     >
       {isPending ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} strokeWidth={2.25} />}
-      Print
+      <span className="hidden sm:inline">Print</span>
     </button>
   )
 }

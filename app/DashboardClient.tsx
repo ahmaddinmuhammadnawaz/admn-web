@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Search, X, ChevronRight, Users, Folder, ArrowUpDown } from 'lucide-react'
+import { ChevronDown, Search, X, ChevronRight, Users, Folder, ArrowUpDown } from 'lucide-react'
 
 interface DashboardClientProps {
   initialaccounts: any[]
@@ -176,7 +176,7 @@ export default function DashboardClient({ initialaccounts, folders = [], stats, 
             <Search size={17} strokeWidth={2} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] pointer-events-none" />
             <input
               type="text"
-              placeholder="Search name, area, phone, father name..."
+              placeholder="Search name, area, phone..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className={`w-full pl-10 pr-10 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#131924] text-sm ${isFolderView ? 'bg-[#F7F8FA] py-2.5' : 'bg-white border border-[#E5E7EB] py-3'}`}
@@ -193,31 +193,35 @@ export default function DashboardClient({ initialaccounts, folders = [], stats, 
           </div>
 
           {isFolderView && (
-            <div className="flex items-center gap-2 shrink-0">
-              <select
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:shrink-0">
+              <div className="relative flex min-w-0 items-center">
+                <select
                 aria-label="Filter by balance"
                 value={balanceFilter}
                 onChange={(e) => setBalanceFilter(e.target.value as 'all' | 'debit' | 'credit' | 'settled')}
-                className="bg-[#F7F8FA] border border-[#E5E7EB] text-gray-800 text-xs sm:text-sm font-semibold rounded-xl px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-[#131924] cursor-pointer"
+                className="appearance-none w-full min-w-0 bg-[#F7F8FA] border border-[#E5E7EB] text-gray-800 text-xs sm:text-sm font-semibold rounded-xl pl-3 pr-8 py-2.5 focus:outline-none focus:ring-1 focus:ring-[#131924] cursor-pointer"
               >
                 <option value="all">All balances</option>
                 <option value="debit">Debit only</option>
                 <option value="credit">Credit only</option>
                 <option value="settled">Settled</option>
               </select>
+                <ChevronDown size={14} className="absolute right-3 text-gray-400 pointer-events-none" />
+              </div>
 
-              <div className="relative flex items-center">
+              <div className="relative flex min-w-0 items-center">
                 <ArrowUpDown size={14} className="absolute left-3 text-gray-400 pointer-events-none" />
                 <select
                   aria-label="Sort accounts"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as 'name' | 'debit_desc' | 'credit_desc')}
-                  className="bg-[#F7F8FA] border border-[#E5E7EB] text-gray-800 text-xs sm:text-sm font-semibold rounded-xl pl-8 pr-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-[#131924] cursor-pointer"
+                  className="appearance-none w-full min-w-0 bg-[#F7F8FA] border border-[#E5E7EB] text-gray-800 text-xs sm:text-sm font-semibold rounded-xl pl-8 pr-8 py-2.5 focus:outline-none focus:ring-1 focus:ring-[#131924] cursor-pointer"
                 >
                   <option value="name">Name A–Z</option>
                   <option value="debit_desc">Highest Debit</option>
                   <option value="credit_desc">Highest Credit</option>
                 </select>
+                <ChevronDown size={14} className="absolute right-3 text-gray-400 pointer-events-none" />
               </div>
             </div>
           )}

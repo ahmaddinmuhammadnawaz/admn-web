@@ -71,6 +71,16 @@ export default function SettingsLoading() {
           </div>
         </div>
 
+        {/* Fingerprint Login Card Skeleton */}
+        <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#E5E7EB] shadow-sm p-5 sm:p-8 mt-6 animate-pulse">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-9 h-9 bg-gray-200 rounded-lg"></div>
+            <div className="h-6 w-40 bg-gray-200 rounded"></div>
+          </div>
+          <div className="h-4 w-3/4 bg-gray-100 rounded mb-4"></div>
+          <div className="h-12 w-full bg-gray-300 rounded-xl"></div>
+        </div>
+
         {/* 2. Backup & Restore Card Skeleton */}
         <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#E5E7EB] shadow-sm p-5 sm:p-8 mt-6 animate-pulse">
           <div className="flex items-center gap-3 mb-6">

@@ -47,10 +47,10 @@ export default function AccountLedgerLoading() {
 
       {/* Filter + Print toolbar Skeleton */}
       <div className="bg-white border-b border-[#E5E7EB]">
-        <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-2.5 flex items-center gap-2">
-          <div className="h-9 w-32 bg-gray-200 rounded-full animate-pulse"></div>
-          <div className="h-9 w-20 bg-gray-200 rounded-full animate-pulse"></div>
-          <div className="h-9 w-20 bg-gray-200 rounded-full animate-pulse"></div>
+        <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-3">
+          <div className="h-10 w-28 bg-gray-200 rounded-xl animate-pulse"></div>
+          <div className="h-10 w-32 bg-gray-200 rounded-full animate-pulse"></div>
+          <div className="ml-auto sm:ml-0 h-10 w-11 sm:w-24 bg-gray-200 rounded-full animate-pulse"></div>
         </div>
       </div>
 

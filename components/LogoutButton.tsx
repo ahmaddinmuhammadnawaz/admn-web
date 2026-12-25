@@ -31,6 +31,8 @@ export function LogoutButton() {
         onClose={() => !pending && setShowModal(false)}
         onConfirm={() => {
           // Leave the popup open: it shows its own spinner while the form submits
+          // Stops the login screen from asking for a fingerprint right away
+          sessionStorage.setItem('admn_manual_logout', '1')
           buttonRef.current?.closest('form')?.requestSubmit()
         }}
         title="Sign Out"

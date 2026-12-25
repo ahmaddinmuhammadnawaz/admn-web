@@ -282,7 +282,7 @@ export default async function AccountLedger({
       )}
       <AccountDocumentsSection accountId={account.id} />
       <div className="no-print bg-white border-b border-[#E5E7EB]">
-        <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-2.5 flex items-center gap-2">
+        <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-3">
           <YearFilter selected={years} carry={carry} startMonth={startMonth} />
           <DateRangeFilter initialFrom={from} initialTo={to} />
           <LedgerPrintButton
